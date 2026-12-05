@@ -1,0 +1,416 @@
+package dev.mikey.botanygardens.selftest;
+
+import com.mojang.logging.LogUtils;
+import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
+import dev.mikey.botanygardens.block.entity.GardenCell;
+import dev.mikey.botanygardens.block.menu.GardenScreen;
+import dev.mikey.botanygardens.init.ModBlocks;
+import net.darkhax.botanypots.common.impl.block.entity.BotanyPotBlockEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+/**
+ * Dev-only in-game selftest (see the neoforge-ingame-selftest skill for the pattern). Lives in the
+ * {@code selftest} source set, so it is never part of the shipped jar. Run: {@code build.bat runSelftest}
+ * (on rig, see AGENTS/CLAUDE notes). Writes {@code run-selftest/botanygardens-selftest.txt} and
+ * screenshots {@code run-selftest/screenshots/bg-selftest-NN-name.png}, then quits.
+ *
+ * <p>Covers: Garden Pot crop/soil resolution parity with a regular Botany Pot, incl. Mystical Everything's
+ * per-stack {@code CropOverride} seeds (skipped, not failed, when that mod is absent).
+ */
+@EventBusSubscriber(modid = "botanygardens", value = Dist.CLIENT)
+public final class SelfTest {
+
+    private static final Logger LOG = LogUtils.getLogger();
+    private static final String WORLD = "bg-selftest";
+    private static final boolean AUTO = !System.getProperty("botanygardens.selftest", "").isEmpty();
+    private static final boolean ME = ModList.get() != null && ModList.get().isLoaded("mysticaleverything");
+    private static final int SETTLE = 30;
+
+    private SelfTest() {}
+
+    // ---------------------------------------------------------------------------------------------
+    // Scenarios
+    // ---------------------------------------------------------------------------------------------
+
+    private static BlockPos gardenPos;
+    private static BlockPos potPos;
+
+    private static Item item(String id) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+    }
+
+    /** A Mystical Everything template seed carrying {@code resource}, exactly the shape its own data has. */
+    private static ItemStack everythingSeed(ServerPlayer p, String resourceItemId) {
+        ItemStack seed = new ItemStack(item("mysticaleverything:everything_crop"));
+        CompoundTag stack = new CompoundTag();
+        stack.putString("id", resourceItemId);
+        stack.putInt("count", 1);
+        CompoundTag resource = new CompoundTag();
+        resource.putString("type", "item");
+        resource.put("Item", stack);
+        CompoundTag root = new CompoundTag();
+        root.put("resource", resource);
+        seed.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
+        return seed;
+    }
+
+    private static GardenBlockEntity garden(ServerPlayer p) {
+        return (GardenBlockEntity) p.serverLevel().getBlockEntity(gardenPos);
+    }
+
+    private static void suite(List<Seq> out) {
+        final Item pot = item("botanypots:terracotta_botany_pot");
+        out.add(new Seq("setup")
+                .onServerRun(p -> {
+                    ServerLevel level = p.serverLevel();
+                    p.getInventory().clearContent();
+                    gardenPos = p.blockPosition().offset(3, 0, 0);
+                    potPos = p.blockPosition().offset(3, 0, 3);
+                    level.setBlockAndUpdate(gardenPos, ModBlocks.GARDEN.get().defaultBlockState());
+                    level.setBlockAndUpdate(potPos, ((net.minecraft.world.item.BlockItem) pot).getBlock().defaultBlockState());
+                    GardenBlockEntity g = garden(p);
+                    fill(g.getCell(0), pot, new ItemStack(Items.DIRT), ME ? everythingSeed(p, "minecraft:diamond") : new ItemStack(Items.ALLIUM));
+                    fill(g.getCell(1), pot, new ItemStack(Items.DIRT), ME ? everythingSeed(p, "minecraft:emerald") : new ItemStack(Items.POPPY));
+                    fill(g.getCell(2), pot, new ItemStack(Items.DIRT), new ItemStack(Items.ALLIUM));
+                    g.setChanged();
+                    BotanyPotBlockEntity regular = (BotanyPotBlockEntity) level.getBlockEntity(potPos);
+                    regular.setSoilItem(new ItemStack(Items.DIRT));
+                    regular.setSeed(ME ? everythingSeed(p, "minecraft:diamond") : new ItemStack(Items.ALLIUM));
+                })
+                .waitTicks(SETTLE));
+
+        out.add(new Seq("resolution")
+                .check("every-planted-cell-resolves-a-crop", () -> onServer(p -> {
+                    List<String> f = new ArrayList<>();
+                    GardenBlockEntity g = garden(p);
+                    for (int i = 0; i < 3; i++) {
+                        if (g.getContext(i).getCrop() == null) f.add("cell " + i + " seed " + g.getCell(i).seed + " resolved no crop");
+                        if (g.getRequiredGrowthTicks(i) <= 0) f.add("cell " + i + " required growth ticks " + g.getRequiredGrowthTicks(i));
+                    }
+                    return f;
+                }))
+                .check("cells-actually-grow", () -> onServer(p -> {
+                    List<String> f = new ArrayList<>();
+                    GardenBlockEntity g = garden(p);
+                    for (int i = 0; i < 3; i++) {
+                        if (g.getGrowthProgress(i) <= 0f) f.add("cell " + i + " progress stayed 0 (growthTime=" + g.getCell(i).growthTime.getTicks() + ")");
+                    }
+                    return f;
+                }))
+                .check("parity-with-regular-botany-pot", () -> onServer(p -> {
+                    List<String> f = new ArrayList<>();
+                    GardenBlockEntity g = garden(p);
+                    BotanyPotBlockEntity r = (BotanyPotBlockEntity) p.serverLevel().getBlockEntity(potPos);
+                    if (r.getOrInvalidateCrop() == null) f.add("regular pot resolved no crop for its seed (test setup bad)");
+                    if (r.growthTime() <= 0f) f.add("regular pot did not grow");
+                    int garden0 = g.getRequiredGrowthTicks(0);
+                    int regular = r.getRequiredGrowthTicks();
+                    if (garden0 != regular) f.add("required growth ticks garden cell0=" + garden0 + " regular pot=" + regular);
+                    return f;
+                })));
+
+        if (ME) {
+            out.add(new Seq("each-seed-drops-its-own-resource")
+                    .onServerRun(p -> {
+                        GardenBlockEntity g = garden(p);
+                        int budget = 60000;
+                        while (budget-- > 0 && !(hasEssence(g, "minecraft:diamond") && hasEssence(g, "minecraft:emerald"))) {
+                            GardenBlockEntity.tick(p.serverLevel(), gardenPos, g.getBlockState(), g);
+                        }
+                        LOG.info("selftest: fast-forwarded garden, budget left {}", budget);
+                    })
+                    .check("diamond-cell-and-emerald-cell-both-harvested", () -> onServer(p -> {
+                        List<String> f = new ArrayList<>();
+                        GardenBlockEntity g = garden(p);
+                        if (!hasEssence(g, "minecraft:diamond")) f.add("no diamond essence in output bank (cell 0 never harvested its own resource)");
+                        if (!hasEssence(g, "minecraft:emerald")) f.add("no emerald essence in output bank (cell 1 never harvested its own resource)");
+                        if (!f.isEmpty()) f.add("DEBUG output=" + g.output.stream().filter(x -> !x.isEmpty()).toList()
+                                + " growth=" + g.getCell(0).growthTime.getTicks() + "/" + g.getRequiredGrowthTicks(0)
+                                + "," + g.getCell(1).growthTime.getTicks() + "/" + g.getRequiredGrowthTicks(1)
+                                + "," + g.getCell(2).growthTime.getTicks() + "/" + g.getRequiredGrowthTicks(2));
+                        return f;
+                    })));
+        }
+
+        out.add(new Seq("gui")
+                .onServerRun(p -> p.openMenu(garden(p)))
+                .waitUntil(() -> Minecraft.getInstance().screen instanceof GardenScreen, 100, "garden screen never opened")
+                .waitTicks(SETTLE)
+                .check("gui-open", () -> List.of())
+                .run(() -> {
+                    // Shift-click an Everything seed from the player inventory: must be accepted into a seed column.
+                    if (!ME) return;
+                    onServer(p -> {
+                        p.getInventory().setItem(9, everythingSeed(p, "minecraft:gold_ingot"));
+                        return null;
+                    });
+                })
+                .waitTicks(10)
+                .run(() -> {
+                    if (!ME) return;
+                    Minecraft mc = Minecraft.getInstance();
+                    for (Slot s : mc.player.containerMenu.slots) {
+                        if (s.container == mc.player.getInventory() && s.hasItem() && s.getItem().is(item("mysticaleverything:everything_crop"))) {
+                            mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId, s.index, 0, ClickType.QUICK_MOVE, mc.player);
+                            return;
+                        }
+                    }
+                })
+                .waitTicks(10)
+                .check("shift-click-accepts-everything-seed", () -> {
+                    if (!ME) return List.of();
+                    return onServer(p -> {
+                        List<String> f = new ArrayList<>();
+                        if (!p.getInventory().getItem(9).isEmpty()) f.add("seed stayed in player inventory (quick-insert refused it)");
+                        GardenBlockEntity g = garden(p);
+                        boolean found = false;
+                        for (int i = 3; i < GardenBlockEntity.GRID_SIZE; i++) found |= !g.getCell(i).seed.isEmpty();
+                        if (!found) f.add("no extra seed landed in a free cell");
+                        return f;
+                    });
+                })
+                .run(() -> Minecraft.getInstance().setScreen(null)));
+    }
+
+    private static void fill(GardenCell c, Item pot, ItemStack soil, ItemStack seed) {
+        c.potKind = new ItemStack(pot);
+        c.soil = soil;
+        c.seed = seed;
+    }
+
+    /** Everything Crop harvests are tagged {@code everything_essence} stacks whose custom data names the resource. */
+    private static boolean hasEssence(GardenBlockEntity g, String resourceId) {
+        for (ItemStack s : g.output) {
+            if (s.is(item("mysticaleverything:everything_essence"))) {
+                CustomData data = s.get(DataComponents.CUSTOM_DATA);
+                if (data != null && data.copyTag().toString().contains(resourceId)) return true;
+            }
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Engine (trimmed from the neoforge-ingame-selftest template)
+    // ---------------------------------------------------------------------------------------------
+
+    static <T> T onServer(Function<ServerPlayer, T> fn) {
+        Minecraft mc = Minecraft.getInstance();
+        IntegratedServer server = mc.getSingleplayerServer();
+        return server.submit(() -> fn.apply(server.getPlayerList().getPlayer(mc.player.getUUID()))).join();
+    }
+
+    static final class Seq {
+        final List<BooleanSupplier> steps = new ArrayList<>();
+
+        Seq(String name) {
+            steps.add(() -> {
+                log("-- scenario: " + name);
+                return true;
+            });
+        }
+
+        Seq run(Runnable a) {
+            steps.add(() -> {
+                a.run();
+                return true;
+            });
+            return this;
+        }
+
+        Seq onServerRun(java.util.function.Consumer<ServerPlayer> a) {
+            return run(() -> onServer(p -> {
+                a.accept(p);
+                return null;
+            }));
+        }
+
+        Seq waitTicks(int n) {
+            int[] left = {n};
+            steps.add(() -> --left[0] <= 0);
+            return this;
+        }
+
+        Seq waitUntil(BooleanSupplier c, int timeout, String msg) {
+            int[] left = {timeout};
+            steps.add(() -> {
+                if (c.getAsBoolean()) return true;
+                if (--left[0] > 0) return false;
+                record("wait", List.of(msg));
+                return true;
+            });
+            return this;
+        }
+
+        Seq check(String name, Supplier<List<String>> checks) {
+            steps.add(() -> {
+                List<String> first = checks.get();
+                if (first.isEmpty()) {
+                    record(name, first);
+                    screenshot(name);
+                    return true;
+                }
+                int[] left = {20};
+                queueFront(List.of(() -> --left[0] <= 0, () -> {
+                    record(name, checks.get());
+                    screenshot(name);
+                    return true;
+                }));
+                return true;
+            });
+            return this;
+        }
+    }
+
+    private static final Deque<BooleanSupplier> STEPS = new ArrayDeque<>();
+    private static final List<String> REPORT = new ArrayList<>();
+    private static boolean running, worldRequested, autoStarted;
+    private static int failures, shot;
+
+    @SubscribeEvent
+    static void onClientTick(ClientTickEvent.Post event) {
+        if (!AUTO) return;
+        Minecraft mc = Minecraft.getInstance();
+        mc.options.pauseOnLostFocus = false;
+        mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0); // dev clients stay muted
+        if (!worldRequested && (mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen)) {
+            worldRequested = true;
+            createScratchWorld(mc);
+        }
+        if (!autoStarted && mc.player != null && mc.getSingleplayerServer() != null) {
+            autoStarted = true;
+            int[] warmup = {80};
+            STEPS.add(() -> --warmup[0] <= 0);
+            start();
+        }
+        if (running && mc.player == null) {
+            record("session", List.of("left the world mid-run - see latest.log"));
+            running = false;
+            writeReport();
+            mc.stop();
+            return;
+        }
+        while (running && !STEPS.isEmpty()) {
+            BooleanSupplier step = STEPS.pollFirst();
+            if (!step.getAsBoolean()) {
+                STEPS.addFirst(step);
+                return;
+            }
+        }
+    }
+
+    private static void start() {
+        running = true;
+        log("start: mysticaleverything " + (ME ? "LOADED" : "ABSENT") + ", jade " + ModList.get().isLoaded("jade"));
+        List<Seq> seqs = new ArrayList<>();
+        suite(seqs);
+        for (Seq s : seqs) STEPS.addAll(s.steps);
+        STEPS.add(() -> {
+            log("done: " + (failures == 0 ? "ALL PASS" : failures + " FAILURE(S)"));
+            writeReport();
+            int[] left = {60};
+            STEPS.addLast(() -> {
+                if (--left[0] > 0) return false;
+                Minecraft.getInstance().stop();
+                return true;
+            });
+            return true;
+        });
+    }
+
+    private static void createScratchWorld(Minecraft mc) {
+        Path dir = mc.gameDirectory.toPath().resolve("saves").resolve(WORLD);
+        if (Files.exists(dir)) {
+            try (Stream<Path> walk = Files.walk(dir)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            } catch (IOException e) {
+                LOG.error("selftest: couldn't delete old scratch world", e);
+            }
+        }
+        GameRules rules = new GameRules();
+        rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+        rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
+        LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT);
+        mc.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(0L, false, false),
+                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                new TitleScreen());
+    }
+
+    static void queueFront(List<BooleanSupplier> seq) {
+        for (int i = seq.size() - 1; i >= 0; i--) STEPS.addFirst(seq.get(i));
+    }
+
+    static void screenshot(String name) {
+        Minecraft mc = Minecraft.getInstance();
+        Screenshot.grab(mc.gameDirectory, String.format("bg-selftest-%02d-%s.png", shot++, name), mc.getMainRenderTarget(), m -> {});
+    }
+
+    static void record(String name, List<String> fails) {
+        if (fails.isEmpty()) {
+            log("PASS " + name);
+        } else {
+            failures++;
+            log("FAIL " + name);
+            new LinkedHashSet<>(fails).forEach(f -> log("    " + f));
+        }
+    }
+
+    static void log(String line) {
+        REPORT.add(line);
+        LOG.info("selftest: {}", line);
+    }
+
+    private static void writeReport() {
+        try {
+            Files.write(Minecraft.getInstance().gameDirectory.toPath().resolve("botanygardens-selftest.txt"), REPORT);
+        } catch (IOException e) {
+            LOG.error("selftest: couldn't write report", e);
+        }
+    }
+}

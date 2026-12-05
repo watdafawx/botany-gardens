@@ -20,19 +20,50 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
 }
 
+// Dev-only in-game selftest (src/selftest). Its own source set so it never lands in the shipped jar;
+// only the selftest run config puts it on the classpath. See docs/ARCHITECTURE.md "In-game selftest".
+sourceSets {
+    selftest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    selftestImplementation.extendsFrom implementation
+    selftestRuntimeOnly.extendsFrom runtimeOnly
+}
+
 neoForge {
     version = neo_version
+    addModdingDependenciesTo(sourceSets.selftest)
 
     runs {
         client {
             client()
             gameDirectory = file('run')
         }
+        // Unattended: scratch world, scenarios, PASS/FAIL report in run-selftest/, quits itself.
+        // -Dbotanygardens.selftest=auto  (run-selftest/mods holds the extra mods under test)
+        selftest {
+            client()
+            gameDirectory = file('run-selftest')
+            systemProperty 'botanygardens.selftest', 'auto'
+            sourceSet = sourceSets.selftest
+        }
+        // Same suite with only Jade in run-selftest-bare/mods: proves the mod loads and works without
+        // Mystical Everything (those scenarios are skipped, not failed).
+        selftestBare {
+            client()
+            gameDirectory = file('run-selftest-bare')
+            systemProperty 'botanygardens.selftest', 'auto'
+            sourceSet = sourceSets.selftest
+        }
     }
 
     mods {
         "${mod_id}" {
             sourceSet sourceSets.main
+            sourceSet sourceSets.selftest
         }
     }
 }

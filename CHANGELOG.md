@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5
+
+- Fixed: seeds whose crop depends on the stack's data now grow in the Garden Pot, e.g. Mystical Everything's Everything Crop seed (each cell grows and harvests its own resource, matching a regular Botany Pot). The Garden Pot now resolves crops and soils through Botany Pots' per-stack crop/soil override, and caches them per seed/soil item *and* data instead of by item alone.
+- Fixed: shift-clicking such a seed into the Garden Pot now works.
+
 ## 0.5.4
 
 - The mod's author is now watdafawx (it was mikey).

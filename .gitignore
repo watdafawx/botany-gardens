@@ -11,3 +11,5 @@ build-log.txt
 .vscode/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+run-selftest/
+run-selftest-bare/

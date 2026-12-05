@@ -3,6 +3,8 @@ package dev.mikey.botanygardens.block.context;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
 import dev.mikey.botanygardens.block.entity.GardenCell;
 import net.darkhax.botanypots.common.api.context.BotanyPotContext;
+import net.darkhax.botanypots.common.api.data.components.CropOverride;
+import net.darkhax.botanypots.common.api.data.components.SoilOverride;
 import net.darkhax.botanypots.common.api.data.recipes.RecipeCache;
 import net.darkhax.botanypots.common.api.data.recipes.crop.Crop;
 import net.darkhax.botanypots.common.api.data.recipes.soil.Soil;
@@ -11,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
@@ -22,6 +23,8 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Optional;
 
 /**
  * Per-cell {@link BotanyPotContext}. Plays the same role {@code BlockEntityContext} plays for a real
@@ -35,10 +38,12 @@ import org.jetbrains.annotations.Nullable;
  * <p>One instance per cell is reused for the whole life of the block entity (see
  * {@link GardenBlockEntity#getContext}) rather than allocated fresh every tick/render call, and
  * {@link #getCrop()}/{@link #getSoil()} cache their recipe-lookup result keyed on the seed/soil
- * item's {@link Item} identity (a stable singleton per item type - safe against a slot's
- * {@code ItemStack} being mutated in place, e.g. a partial pickup shrinking its count, without a new
- * instance being written back). With 10 gardens x 9 cells this is the difference between 90 fresh
- * {@code RecipeCache} lookups a tick and close to zero once a cell's seed/soil stop changing.
+ * stack's item <em>and data components</em> (count is ignored, so a slot's {@code ItemStack} being
+ * shrunk in place, e.g. a partial pickup, does not invalidate it). Components matter: Botany Pots'
+ * per-stack {@link CropOverride}/{@link SoilOverride} components (what e.g. Mystical Everything's
+ * template seed resolves through) make the recipe depend on the stack, not just its item. With 10
+ * gardens x 9 cells this is the difference between 90 fresh {@code RecipeCache} lookups a tick and
+ * close to zero once a cell's seed/soil stop changing.
  */
 public class CellContext implements BotanyPotContext {
 
@@ -49,12 +54,16 @@ public class CellContext implements BotanyPotContext {
     @Nullable
     private final InteractionHand hand;
 
+    /** Copy (count 1) of the soil stack the cached soil was resolved for; EMPTY = nothing cached yet. */
+    private ItemStack cachedSoilKey = ItemStack.EMPTY;
     @Nullable
-    private Item cachedSoilKey;
+    private RecipeCache<Soil> cachedSoilSource;
     @Nullable
     private RecipeHolder<Soil> cachedSoil;
+    /** Copy (count 1) of the seed stack the cached crop was resolved for; EMPTY = nothing cached yet. */
+    private ItemStack cachedCropKey = ItemStack.EMPTY;
     @Nullable
-    private Item cachedCropKey;
+    private RecipeCache<Crop> cachedCropSource;
     @Nullable
     private RecipeHolder<Crop> cachedCrop;
 
@@ -156,10 +165,15 @@ public class CellContext implements BotanyPotContext {
             return null; // Recipe cache not built yet - same, don't cache.
         }
         final ItemStack seed = this.getSeedItem();
-        final Item key = seed.isEmpty() ? null : seed.getItem();
-        if (key != this.cachedCropKey) {
-            this.cachedCropKey = key;
-            this.cachedCrop = cache.lookup(seed, this, level);
+        if (seed.isEmpty()) {
+            this.cachedCropKey = ItemStack.EMPTY;
+            this.cachedCrop = null;
+            return null;
+        }
+        if (cache != this.cachedCropSource || !ItemStack.isSameItemSameComponents(seed, this.cachedCropKey)) {
+            this.cachedCropSource = cache;
+            this.cachedCropKey = seed.copyWithCount(1);
+            this.cachedCrop = resolveCrop(seed, this, level);
         }
         return this.cachedCrop != null ? this.cachedCrop.value() : null;
     }
@@ -175,11 +189,51 @@ public class CellContext implements BotanyPotContext {
             return null;
         }
         final ItemStack soil = this.getSoilItem();
-        final Item key = soil.isEmpty() ? null : soil.getItem();
-        if (key != this.cachedSoilKey) {
-            this.cachedSoilKey = key;
-            this.cachedSoil = cache.lookup(soil, this, level);
+        if (soil.isEmpty()) {
+            this.cachedSoilKey = ItemStack.EMPTY;
+            this.cachedSoil = null;
+            return null;
+        }
+        if (cache != this.cachedSoilSource || !ItemStack.isSameItemSameComponents(soil, this.cachedSoilKey)) {
+            this.cachedSoilSource = cache;
+            this.cachedSoilKey = soil.copyWithCount(1);
+            this.cachedSoil = resolveSoil(soil, this, level);
         }
         return this.cachedSoil != null ? this.cachedSoil.value() : null;
+    }
+
+    /**
+     * Resolves the crop a seed stack grows, the same way {@code BotanyPotBlockEntity} does: a per-stack
+     * {@link CropOverride} component wins (this is the hook other mods, e.g. Mystical Everything, use for
+     * seeds whose crop depends on the stack's data, via a mixin on {@link CropOverride#get}); otherwise the
+     * regular crop recipe cache. Only the Botany Pots API is touched, so it works with or without such mods.
+     */
+    @Nullable
+    public static RecipeHolder<Crop> resolveCrop(ItemStack seed, BotanyPotContext context, Level level) {
+        if (seed.isEmpty()) {
+            return null;
+        }
+        final Optional<CropOverride> override = CropOverride.get(seed);
+        if (override.isPresent()) {
+            final Crop crop = override.get().crop();
+            return crop != null && crop.couldMatch(seed, context, level) ? new RecipeHolder<>(BotanyPotsMod.BUILTIN_COMPONENT_ID, crop) : null;
+        }
+        final RecipeCache<Crop> cache = Crop.CACHE.apply(level);
+        return cache != null ? cache.lookup(seed, context, level) : null;
+    }
+
+    /** Soil twin of {@link #resolveCrop}: honours {@link SoilOverride}, else the soil recipe cache. */
+    @Nullable
+    public static RecipeHolder<Soil> resolveSoil(ItemStack soil, BotanyPotContext context, Level level) {
+        if (soil.isEmpty()) {
+            return null;
+        }
+        final Optional<SoilOverride> override = SoilOverride.get(soil);
+        if (override.isPresent()) {
+            final Soil value = override.get().soil();
+            return value != null && value.couldMatch(soil, context, level) ? new RecipeHolder<>(BotanyPotsMod.BUILTIN_COMPONENT_ID, value) : null;
+        }
+        final RecipeCache<Soil> cache = Soil.CACHE.apply(level);
+        return cache != null ? cache.lookup(soil, context, level) : null;
     }
 }

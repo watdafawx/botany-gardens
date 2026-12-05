@@ -67,3 +67,22 @@ guard once meant the client ran the same per-cell energy draw against its own *u
 buffer every client tick, draining it to near-0 far faster than the periodic resync from the real
 (healthy, cable-fed) server value could correct - so the GUI/Jade display spent most of its time
 showing that self-inflicted near-empty number instead of the true one.
+
+## Crop/soil resolution and per-stack overrides
+
+`CellContext#getCrop/#getSoil` resolve through `CellContext#resolveCrop/#resolveSoil`, which mirror
+`BotanyPotBlockEntity`: a per-stack `CropOverride`/`SoilOverride` component wins (other mods, e.g.
+Mystical Everything, hook `CropOverride#get` with a mixin, so calling it is all that is needed - no
+dependency on them), else the normal recipe cache. The per-cell cache is keyed on the stack's item
+*and* components (never the item alone) and on the `RecipeCache` instance (reload). Every "is this stack
+a valid seed/soil" check (`GardenMenu#quickInsert`) must go through the same helpers.
+
+## In-game selftest
+
+`src/selftest` is its own source set (never in the shipped jar). `build.bat runSelftest` runs an
+unattended client (scratch world, report `run-selftest/botanygardens-selftest.txt`, screenshots
+`run-selftest/screenshots/`); `runSelftestBare` is the same suite without Mystical Everything. Mods under
+test go in `run-selftest/mods` (gitignored). Run on rig, never on FOX:
+`pwsh -NoProfile -File X:\Dev	oolsun-on-rig.ps1 -Project X:\Dev\Minecraftotany-gardens -Command "build.bat runSelftest" -Wait`
+(then `-Stop`). Pattern: `.claude/skills/neoforge-ingame-selftest` in foxs-tweaks.
+

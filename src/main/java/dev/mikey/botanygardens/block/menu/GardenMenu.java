@@ -10,9 +10,6 @@ import com.mojang.datafixers.util.Pair;
 import net.darkhax.bookshelf.common.api.menu.data.BlockPosData;
 import net.darkhax.bookshelf.common.api.menu.slot.InputSlot;
 import net.darkhax.bookshelf.common.api.menu.slot.OutputSlot;
-import net.darkhax.botanypots.common.api.data.recipes.RecipeCache;
-import net.darkhax.botanypots.common.api.data.recipes.crop.Crop;
-import net.darkhax.botanypots.common.api.data.recipes.soil.Soil;
 import net.darkhax.botanypots.common.impl.BotanyPotsMod;
 import net.darkhax.botanypots.common.impl.block.BotanyPotBlock;
 import net.darkhax.botanypots.common.impl.block.menu.BotanyPotMenu;
@@ -265,12 +262,11 @@ public class GardenMenu extends AbstractContainerMenu {
         final Level level = this.playerInv.player.level();
         if (pot != null) {
             final CellContext context = pot.getContext(0);
-            final RecipeCache<Soil> soilCache = Soil.CACHE.apply(level);
-            if (soilCache != null && soilCache.lookup(stack, context, level) != null && this.insertIntoColumn(stack, 1)) {
+            // Same resolution the cell itself grows with (honours per-stack Crop/SoilOverride components).
+            if (CellContext.resolveSoil(stack, context, level) != null && this.insertIntoColumn(stack, 1)) {
                 return true;
             }
-            final RecipeCache<Crop> cropCache = Crop.CACHE.apply(level);
-            if (cropCache != null && cropCache.lookup(stack, context, level) != null && this.insertIntoColumn(stack, 2)) {
+            if (CellContext.resolveCrop(stack, context, level) != null && this.insertIntoColumn(stack, 2)) {
                 return true;
             }
         }
