@@ -117,6 +117,7 @@ public final class SelfTest {
     private static void suite(List<Seq> out) {
         final Item pot = item("botanypots:terracotta_botany_pot");
         out.add(new Seq("setup")
+                .run(SelfTest::ensure1080)
                 .onServerRun(p -> {
                     ServerLevel level = p.serverLevel();
                     p.getInventory().clearContent();
@@ -248,6 +249,39 @@ public final class SelfTest {
         if (!ok) f.add(msg);
     }
 
+    /** Every check and screenshot runs in a 1920x1080 window, the size screens are laid out and judged at. */
+    private static void ensure1080() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getWindow().getWidth() != 1920 || mc.getWindow().getHeight() != 1080) {
+            org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), 1920, 1080);
+        }
+    }
+
+    /** Widgets stay on screen, and an icon button (the cog) overlaps no other widget. */
+    private static List<String> widgetsInBounds(String when) {
+        List<String> f = new ArrayList<>();
+        GardenScreen g = gs();
+        if (g == null) return List.of(when + ": no garden screen");
+        List<AbstractWidget> widgets = g.children().stream().filter(c -> c instanceof AbstractWidget w && w.visible).map(c -> (AbstractWidget) c).toList();
+        for (AbstractWidget w : widgets) {
+            if (w.getX() < 0 || w.getY() < 0 || w.getX() + w.getWidth() > g.width || w.getY() + w.getHeight() > g.height) {
+                f.add(when + ": widget @(" + w.getX() + "," + w.getY() + "," + w.getWidth() + "x" + w.getHeight() + ") is outside " + g.width + "x" + g.height);
+            }
+        }
+        for (AbstractWidget a : widgets) {
+            if (!(a instanceof dev.mikey.botanygardens.client.kit.KitIconButton)) continue;
+            expect(f, a.getWidth() >= 15 && a.getHeight() >= 15, when + ": icon button smaller than 15 px (" + a.getWidth() + "x" + a.getHeight() + ")");
+            for (AbstractWidget b : widgets) {
+                if (a != b && a.getX() < b.getX() + b.getWidth() && b.getX() < a.getX() + a.getWidth()
+                        && a.getY() < b.getY() + b.getHeight() && b.getY() < a.getY() + a.getHeight()) {
+                    f.add(when + ": icon button @(" + a.getX() + "," + a.getY() + "," + a.getWidth() + "x" + a.getHeight() + ") overlaps widget @("
+                            + b.getX() + "," + b.getY() + "," + b.getWidth() + "x" + b.getHeight() + ")");
+                }
+            }
+        }
+        return f;
+    }
+
     private static List<String> layoutFits(String when) {
         List<String> f = new ArrayList<>();
         GardenScreen g = gs();
@@ -300,6 +334,10 @@ public final class SelfTest {
                 .check("kit-light", () -> {
                     List<String> f = themeChecks(false);
                     f.addAll(layoutFits("game scale"));
+                    f.addAll(widgetsInBounds("game scale"));
+                    expect(f, dev.mikey.botanygardens.client.kit.KitSprites.whiteIcons, "kit icons are not white by default");
+                    expect(f, Minecraft.getInstance().getWindow().getWidth() == 1920 && Minecraft.getInstance().getWindow().getHeight() == 1080,
+                            "window is " + Minecraft.getInstance().getWindow().getWidth() + "x" + Minecraft.getInstance().getWindow().getHeight() + ", not 1920x1080");
                     expect(f, gs().devDisplay().devTrigger() != null, "no display cog");
                     expect(f, gs().devCellToggles().size() == GardenBlockEntity.GRID_SIZE, "cell tick boxes " + gs().devCellToggles().size());
                     return f;
@@ -363,6 +401,7 @@ public final class SelfTest {
                 .waitTicks(12)
                 .check("kit-scale-2x", () -> {
                     List<String> f = layoutFits("2x");
+                    f.addAll(widgetsInBounds("2x"));
                     expect(f, Minecraft.getInstance().getWindow().getGuiScale() == 2.0, "window scale " + Minecraft.getInstance().getWindow().getGuiScale() + ", wanted 2");
                     expect(f, KitScalePrefs.get("garden_pot") == 2, "saved scale " + KitScalePrefs.get("garden_pot"));
                     expect(f, KitPopovers.open(gs()) != null, "popover did not reopen on the rebuilt screen");
@@ -381,6 +420,7 @@ public final class SelfTest {
                 .waitTicks(12)
                 .check("kit-scale-auto", () -> {
                     List<String> f = layoutFits("auto");
+                    f.addAll(widgetsInBounds("auto"));
                     var w = Minecraft.getInstance().getWindow();
                     expect(f, w.getGuiScale() == KitScale.autoScale(w.getWidth(), w.getHeight(), 340, 270), "auto scale " + w.getGuiScale());
                     expect(f, KitScalePrefs.get("garden_pot") == KitScale.AUTO, "saved scale " + KitScalePrefs.get("garden_pot"));
@@ -403,7 +443,11 @@ public final class SelfTest {
                     Minecraft.getInstance().resizeDisplay();
                 })
                 .waitTicks(12)
-                .check("kit-fits-at-game-scale-4", () -> layoutFits("game scale 4"))
+                .check("kit-fits-at-game-scale-4", () -> {
+                    List<String> f = layoutFits("game scale 4");
+                    f.addAll(widgetsInBounds("game scale 4"));
+                    return f;
+                })
                 .run(() -> {
                     Minecraft.getInstance().options.guiScale().set(3);
                     Minecraft.getInstance().resizeDisplay();
@@ -425,6 +469,7 @@ public final class SelfTest {
 
     private static Seq blockLook() {
         return new Seq("block-look")
+                .run(SelfTest::ensure1080)
                 .onServerRun(p -> {
                     ServerLevel level = p.serverLevel();
                     level.setDayTime(6000);
