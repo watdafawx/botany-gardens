@@ -39,6 +39,9 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     private static final KitScaleBinding SCALE = KitScaleBinding.forScreen("garden_pot", FIT_W, FIT_H);
 
     private static final int BAR_HEIGHT = 3;
+    /** Readout row (FE left, FE/t right) and the full-width energy bar below it; the cog sits in the title row above. */
+    private static final int ENERGY_TEXT_Y = 24;
+    private static final int ENERGY_BAR_Y = 35;
     private static final String[] UPGRADE_NAMES = {"Speed", "Output", "Energy", "Fortune"};
 
     private GuiKitTheme theme = GuiKitTheme.load();
@@ -51,6 +54,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
         this.imageHeight = GardenMenu.PANEL_HEIGHT;
         this.inventoryLabelY = GardenMenu.INV_LABEL_Y;
         this.titleLabelX = GardenMenu.GRID_LEFT;
+        this.inventoryLabelX = GardenMenu.INV_LEFT;
     }
 
     @Override
@@ -75,7 +79,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
         }
 
         this.display = new KitDisplayMenu(this, () -> this.theme, this::setThemeMode, SCALE);
-        this.addRenderableWidget(this.display.trigger(this.leftPos + this.imageWidth - 22, this.topPos + 5));
+        this.addRenderableWidget(this.display.trigger(this.leftPos + this.imageWidth - GardenMenu.GRID_LEFT - 16, this.topPos + 4));
     }
 
     private void setThemeMode(ThemeMode mode) {
@@ -134,11 +138,11 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
         }
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.slot(graphics, GardenMenu.OUTPUT_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + row * GardenMenu.SLOT);
+                this.slot(graphics, GardenMenu.INV_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + row * GardenMenu.SLOT);
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.slot(graphics, GardenMenu.OUTPUT_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + 3 * GardenMenu.SLOT + 8);
+            this.slot(graphics, GardenMenu.INV_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + 3 * GardenMenu.SLOT + 8);
         }
 
         // Etched divider between the garden's own inventory and the player's. SEPARATOR_Y is measured from the
@@ -148,9 +152,10 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
 
         final GardenBlockEntity pot = this.menu.getPot();
         if (pot != null && pot.energy.getMaxEnergyStored() > 0) {
-            final int bx = this.leftPos + GardenMenu.GRID_LEFT + 118;
-            final int by = this.topPos + 17;
-            final int bw = 110;
+            // Full-width energy well under the readout row (see renderLabels).
+            final int bx = this.leftPos + GardenMenu.GRID_LEFT;
+            final int by = this.topPos + ENERGY_BAR_Y;
+            final int bw = GardenMenu.GRID_WIDTH;
             t.drawInsetFrame(graphics, bx, by, bw, 5, t.wellBg);
             final int filled = Math.round(bw * Math.clamp((float) pot.energy.getEnergyStored() / pot.energy.getMaxEnergyStored(), 0f, 1f));
             if (filled > 0) {
@@ -184,22 +189,31 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
         graphics.drawString(this.font, this.title, this.titleLabelX, this.titleLabelY, t.text, false);
         graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, t.text, false);
 
-        // FE indicator right under the title - shown whenever the pot has any energy capacity at all.
+        final int right = GardenMenu.GRID_LEFT + GardenMenu.GRID_WIDTH;
         final GardenBlockEntity pot = this.menu.getPot();
-        int statusY = 16;
         if (pot != null && pot.energy.getMaxEnergyStored() > 0) {
             graphics.drawString(this.font, Component.translatable("botanygardens.gui.energy", pot.energy.getEnergyStored(), pot.energy.getMaxEnergyStored()),
-                    GardenMenu.GRID_LEFT, statusY, t.text, false);
-            statusY += 10;
-            graphics.drawString(this.font, Component.translatable("botanygardens.gui.energy_usage", pot.energyUsage),
-                    GardenMenu.GRID_LEFT, statusY, t.muted, false);
-            statusY += 10;
+                    GardenMenu.GRID_LEFT, ENERGY_TEXT_Y, t.text, false);
+            final Component usage = Component.translatable("botanygardens.gui.energy_usage", pot.energyUsage);
+            graphics.drawString(this.font, usage, right - this.font.width(usage), ENERGY_TEXT_Y, t.muted, false);
         }
-        // Dimensional Garden Pot only - which Dim Storage frequency this pot's output is bound to.
+        // Dimensional Garden Pot only - which Dim Storage frequency this pot's output is bound to, on the title row
+        // to the left of the cog.
         if (BotanyGardens.isDimStorageLoaded() && pot instanceof DimGardenBlockEntity dimPot) {
-            graphics.drawString(this.font, Component.translatable("botanygardens.gui.frequency", dimPot.getFrequency().channel()),
-                    GardenMenu.GRID_LEFT, statusY, t.accentBlue, false);
+            final Component freq = Component.translatable("botanygardens.gui.frequency", dimPot.getFrequency().channel());
+            graphics.drawString(this.font, freq, right - 16 - 6 - this.font.width(freq), this.titleLabelY, t.accentBlue, false);
         }
+
+        // How many cells are actually growing: enabled, with soil and seed in place.
+        int growing = 0;
+        for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
+            final int base = i * GardenBlockEntity.CLUSTER_SLOTS;
+            if (this.isCellEnabled(i) && this.menu.getSlot(base + 1).hasItem() && this.menu.getSlot(base + 2).hasItem()) {
+                growing++;
+            }
+        }
+        graphics.drawString(this.font, Component.translatable("botanygardens.gui.growing", growing, GardenBlockEntity.GRID_SIZE),
+                GardenMenu.OUTPUT_LEFT, GardenMenu.OUTPUT_TOP + 3 * GardenMenu.SLOT + 6, t.muted, false);
 
         graphics.drawString(this.font, Component.translatable("botanygardens.gui.output"),
                 GardenMenu.OUTPUT_LEFT, GardenMenu.OUTPUT_TOP - 10, t.muted, false);

@@ -85,6 +85,8 @@ public class GardenMenu extends AbstractContainerMenu {
     public static final int INV_LABEL_Y = SEPARATOR_Y + 8;
     public static final int INV_TOP = INV_LABEL_Y + 10;
     public static final int PANEL_WIDTH = GRID_WIDTH + GRID_LEFT * 2;
+    // The player's inventory is centred under the garden (vanilla-style) instead of hugging the left edge.
+    public static final int INV_LEFT = (PANEL_WIDTH - 9 * SLOT) / 2;
     public static final int PANEL_HEIGHT = INV_TOP + 4 * SLOT + 14;
 
     private final Container container;
@@ -141,14 +143,14 @@ public class GardenMenu extends AbstractContainerMenu {
         }
         this.inventoryStart = this.slots.size();
 
-        // Same width as the output bank (9 wide), so center it the same way - OUTPUT_LEFT.
+        // 9 wide, centred - INV_LEFT.
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInv, col + row * 9 + 9, OUTPUT_LEFT + col * SLOT, INV_TOP + row * SLOT));
+                this.addSlot(new Slot(playerInv, col + row * 9 + 9, INV_LEFT + col * SLOT, INV_TOP + row * SLOT));
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInv, col, OUTPUT_LEFT + col * SLOT, INV_TOP + 3 * SLOT + 8));
+            this.addSlot(new Slot(playerInv, col, INV_LEFT + col * SLOT, INV_TOP + 3 * SLOT + 8));
         }
     }
 

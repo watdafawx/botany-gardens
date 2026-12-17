@@ -19,6 +19,7 @@
   "botanygardens.display.scale.auto": "Auto",
   "botanygardens.gui.pots": "Pots",
   "botanygardens.gui.output": "Output",
+  "botanygardens.gui.growing": "Growing: %s/%s",
   "botanygardens.tooltip.enabled": "Enabled - click to pause",
   "botanygardens.tooltip.disabled": "Disabled - click to resume",
   "item.botanygardens.speed_upgrade": "Speed Upgrade",
