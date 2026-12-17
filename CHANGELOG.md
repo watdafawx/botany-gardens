@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- New Garden Pot screen: AE2-style look with light and dark themes (uses AE2's own textures when AE2 is installed). A display cog in the corner opens a Display popover with the theme and a per-screen GUI scale; Ctrl+click flips light/dark and Shift+click steps the scale.
+- New screen layout: energy readout with a full-width bar, upgrades beside your inventory, a 15-wide output bank, and a cell status map (growing, paused, empty, output full) with how full the output bank is. The panel is shorter and fits 1080p at GUI scale 4.
+- Each cell's enable toggle is now a tick box.
+- New Garden Pot and Dimensional Garden Pot look: a shallow planter tray with a 3x3 grid of wells, each holding its mini pot and plant. The block is now 5/16 tall, and its outline and collision match.
+- New upgrade item icons and empty-slot hints, readable on light and dark themes.
+
 ## 0.5.5
 
 - Fixed: seeds whose crop depends on the stack's data now grow in the Garden Pot, e.g. Mystical Everything's Everything Crop seed (each cell grows and harvests its own resource, matching a regular Botany Pot). The Garden Pot now resolves crops and soils through Botany Pots' per-stack crop/soil override, and caches them per seed/soil item *and* data instead of by item alone.
