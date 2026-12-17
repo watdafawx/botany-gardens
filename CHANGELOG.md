@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- New mod icon matching the 3x3 planter tray Garden Pot model and textures (plus an animated icon showing both Garden Pot and Dimensional Garden Pot growth, harvest, and dimensional poof).
+- New animated README hero banner featuring both the Garden Pot and Dimensional Garden Pot.
+
 ## 0.6.1
 
 - Bundles [Fox UI 1.0.0](https://github.com/watdafawx/Fox-UI/releases/tag/v1.0.0). No separate library download is needed.

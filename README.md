@@ -1,3 +1,5 @@
+![Botany Gardens](docs/banner.gif)
+
 # Botany Gardens
 
 NeoForge 1.21.1 addon for [BotanyPots](https://github.com/Darkhax-Minecraft/BotanyPots). Adds a
