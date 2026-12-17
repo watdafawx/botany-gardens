@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- Bundles [Fox UI 1.0.0](https://github.com/watdafawx/Fox-UI/releases/tag/v1.0.0). No separate library download is needed.
+- The Garden Pot screen gets the open settings gear, thinner icons, and improved alignment. Your theme and scale preferences carry over.
+- The interface takes inspiration from Applied Energistics 2 by Team AppliedEnergistics and the AE2 Darkmode 1.4 resource pack. Both are optional.
+
 ## 0.6.0
 
 - New Garden Pot screen: AE2-style look with light and dark themes (uses AE2's own textures when AE2 is installed). A display cog in the corner opens a Display popover with the theme and a per-screen GUI scale; Ctrl+click flips light/dark and Shift+click steps the scale.

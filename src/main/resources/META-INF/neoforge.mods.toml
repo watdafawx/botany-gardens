@@ -8,6 +8,7 @@ version = "${mod_version}"
 displayName = "${mod_name}"
 logoFile = "botanygardens.png"
 authors = "${mod_authors}"
+credits = "Fox UI is inspired by Applied Energistics 2 by Team AppliedEnergistics and the AE2 Darkmode 1.4 resource pack."
 description = '''
 Houses a 3x3 grid of botany pots in one block, to save world-space. Each cell
 accepts any pot kind you own the block-item for - vanilla Basic/Hopper pots, Botany Pots Tiers'

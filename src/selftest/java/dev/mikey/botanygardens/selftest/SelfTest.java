@@ -1,11 +1,12 @@
 package dev.mikey.botanygardens.selftest;
 
+import dev.mikey.botanygardens.client.kit.KitPreferences;
 import com.mojang.logging.LogUtils;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
 import dev.mikey.botanygardens.block.entity.GardenCell;
 import dev.mikey.botanygardens.block.menu.CellProgressData;
 import dev.mikey.botanygardens.block.menu.GardenScreen;
-import dev.mikey.botanygardens.client.kit.GuiKitTheme;
+import io.github.watdafawx.foxui.GuiKitTheme;
 import dev.mikey.botanygardens.client.kit.KitPopovers;
 import dev.mikey.botanygardens.client.kit.KitScale;
 import dev.mikey.botanygardens.client.kit.KitScalePrefs;
@@ -269,7 +270,7 @@ public final class SelfTest {
             }
         }
         for (AbstractWidget a : widgets) {
-            if (!(a instanceof dev.mikey.botanygardens.client.kit.KitIconButton)) continue;
+            if (!(a instanceof io.github.watdafawx.foxui.KitIconButton)) continue;
             expect(f, a.getWidth() >= 15 && a.getHeight() >= 15, when + ": icon button smaller than 15 px (" + a.getWidth() + "x" + a.getHeight() + ")");
             for (AbstractWidget b : widgets) {
                 if (a != b && a.getX() < b.getX() + b.getWidth() && b.getX() < a.getX() + a.getWidth()
@@ -315,7 +316,7 @@ public final class SelfTest {
                     // cannot fit 270 gui px; the cog's Auto step exists for that, and is asserted below).
                     mc.options.guiScale().set(3);
                     mc.resizeDisplay();
-                    GuiKitTheme.saveMode(ThemeMode.LIGHT);
+                    KitPreferences.saveMode(ThemeMode.LIGHT);
                     KitScalePrefs.set("garden_pot", 0);
                 })
                 .waitTicks(20)
@@ -335,7 +336,7 @@ public final class SelfTest {
                     List<String> f = themeChecks(false);
                     f.addAll(layoutFits("game scale"));
                     f.addAll(widgetsInBounds("game scale"));
-                    expect(f, dev.mikey.botanygardens.client.kit.KitSprites.whiteIcons, "kit icons are not white by default");
+                    expect(f, Minecraft.getInstance().getResourceManager().getResource(io.github.watdafawx.foxui.KitSprites.KIT_ICONS).isPresent(), "Fox UI icon sheet missing");
                     expect(f, Minecraft.getInstance().getWindow().getWidth() == 1920 && Minecraft.getInstance().getWindow().getHeight() == 1080,
                             "window is " + Minecraft.getInstance().getWindow().getWidth() + "x" + Minecraft.getInstance().getWindow().getHeight() + ", not 1920x1080");
                     expect(f, gs().devDisplay().devTrigger() != null, "no display cog");
@@ -376,7 +377,7 @@ public final class SelfTest {
                 .check("kit-dark-popover", () -> {
                     List<String> f = themeChecks(true);
                     expect(f, KitPopovers.open(gs()) != null, "popover closed after picking a theme");
-                    expect(f, GuiKitTheme.savedMode() == ThemeMode.DARK, "dark was not saved");
+                    expect(f, KitPreferences.savedMode() == ThemeMode.DARK, "dark was not saved");
                     return f;
                 })
                 .run(() -> KitPopovers.keyPressed(gs(), org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0))

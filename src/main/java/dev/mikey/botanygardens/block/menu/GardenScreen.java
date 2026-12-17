@@ -1,13 +1,14 @@
 package dev.mikey.botanygardens.block.menu;
 
+import dev.mikey.botanygardens.client.kit.KitPreferences;
 import dev.mikey.botanygardens.BotanyGardens;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
-import dev.mikey.botanygardens.client.kit.GuiKitTheme;
-import dev.mikey.botanygardens.client.kit.KitCheckbox;
+import io.github.watdafawx.foxui.GuiKitTheme;
+import io.github.watdafawx.foxui.KitCheckbox;
 import dev.mikey.botanygardens.client.kit.KitDisplayMenu;
 import dev.mikey.botanygardens.client.kit.KitScaleBinding;
 import dev.mikey.botanygardens.client.kit.KitScaled;
-import dev.mikey.botanygardens.client.kit.KitSprites;
+import io.github.watdafawx.foxui.KitSprites;
 import dev.mikey.botanygardens.client.kit.ThemeMode;
 import dev.mikey.botanygardens.compat.dimstorage.DimGardenBlockEntity;
 import dev.mikey.botanygardens.upgrade.GardenUpgradeSupport;
@@ -44,7 +45,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     private static final int ENERGY_BAR_Y = 32;
     private static final String[] UPGRADE_NAMES = {"Speed", "Output", "Energy", "Fortune"};
 
-    private GuiKitTheme theme = GuiKitTheme.load();
+    private GuiKitTheme theme = KitPreferences.load();
     private KitDisplayMenu display;
     private final List<KitCheckbox> cellToggles = new ArrayList<>();
 
@@ -65,7 +66,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     @Override
     protected void init() {
         super.init();
-        this.theme = GuiKitTheme.load();
+        this.theme = KitPreferences.load();
 
         // One tick box per cell, on the 18x18 cell to the right of that cluster's 4 slots (replaces the hand-drawn
         // green check / red X square). The state is mirrored from the synced progress data every frame (see render).
@@ -83,8 +84,8 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     }
 
     private void setThemeMode(ThemeMode mode) {
-        GuiKitTheme.saveMode(mode);
-        this.theme = GuiKitTheme.load(mode);
+        KitPreferences.saveMode(mode);
+        this.theme = KitPreferences.load(mode);
     }
 
     private int cellX(int index) {

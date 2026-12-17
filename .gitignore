@@ -13,3 +13,4 @@ build-log.txt
 .claude/scheduled_tasks.lock
 run-selftest/
 run-selftest-bare/
+!gradle/fox-ui/**/*.jar

@@ -84,7 +84,15 @@ repositories {
     }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = rootProject.file('gradle/fox-ui') } }
+        filter { includeModule 'io.github.watdafawx', 'fox-ui-neoforge'; includeModule 'io.github.watdafawx', 'fox-ui-fabric' }
+    }
+}
+
 dependencies {
+    jarJar(implementation("io.github.watdafawx:fox-ui-neoforge:${fox_ui_version}"))
     // Required - the whole addon is built on BotanyPots' recipe/context API.
     implementation "net.darkhax.botanypots:botanypots-neoforge-1.21.1:${botanypots_version}"
     implementation "net.darkhax.bookshelf:bookshelf-neoforge-1.21.1:${bookshelf_version}"

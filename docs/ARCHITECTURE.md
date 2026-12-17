@@ -89,7 +89,7 @@ test go in `run-selftest/mods` (gitignored). Run on rig, never on FOX:
 
 ## GUI kit (Garden Pot screen)
 
-`GardenScreen` is drawn entirely with the shared AE2-style kit ported from `X:\Dev\Minecraft\gui-kit` into
+`GardenScreen` is drawn entirely with the bundled Fox UI library with local preferences and screen hooks in
 `client/kit` (no AE2 compile dependency; AE2's textures are used when AE2 is installed, otherwise the kit's own light/dark
 skin). Theme (light/dark) and the per-screen GUI scale live in `config/botanygardens-client-gui.properties` and are
 changed from the cog in the panel's top-right corner: click opens the Display popover, Ctrl+click flips light/dark,
