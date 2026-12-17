@@ -86,3 +86,14 @@ test go in `run-selftest/mods` (gitignored). Run on rig, never on FOX:
 `pwsh -NoProfile -File X:\Dev	oolsun-on-rig.ps1 -Project X:\Dev\Minecraftotany-gardens -Command "build.bat runSelftest" -Wait`
 (then `-Stop`). Pattern: `.claude/skills/neoforge-ingame-selftest` in foxs-tweaks.
 
+
+## GUI kit (Garden Pot screen)
+
+`GardenScreen` is drawn entirely with the shared AE2-style kit ported from `X:\Dev\Minecraft\gui-kit` into
+`client/kit` (no AE2 compile dependency; AE2's textures are used when AE2 is installed, otherwise the kit's own light/dark
+skin). Theme (light/dark) and the per-screen GUI scale live in `config/botanygardens-client-gui.properties` and are
+changed from the cog in the panel's top-right corner: click opens the Display popover, Ctrl+click flips light/dark,
+Shift+click steps the scale. The screen implements `KitScaled`; `KitScale` (installed from `ClientSetup`) swaps the
+window's GUI scale while it is open. Kit pieces in use: `GuiKitTheme` (panel, divider, inset wells, contrast-checked text
+colours), `KitSprites.drawSlot` (slot cells), `KitCheckbox` (per-cell enable tick box), `KitIconButton` +
+`KitDisplayMenu`/`KitPopover`/`KitTrackSlider` (cog, popover, scale slider). Nothing in `client/kit` imports an optional mod.

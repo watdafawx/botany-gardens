@@ -2,17 +2,25 @@ package dev.mikey.botanygardens.client;
 
 import dev.mikey.botanygardens.BotanyGardens;
 import dev.mikey.botanygardens.block.menu.GardenScreen;
+import dev.mikey.botanygardens.client.kit.KitScale;
 import dev.mikey.botanygardens.compat.dimstorage.DimStorageCompat;
 import dev.mikey.botanygardens.init.ModBlockEntities;
 import dev.mikey.botanygardens.init.ModMenus;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 @EventBusSubscriber(modid = BotanyGardens.MODID, value = Dist.CLIENT)
 public class ClientSetup {
+
+    @SubscribeEvent
+    static void onClientSetup(FMLClientSetupEvent event) {
+        // Per-screen GUI scale swap + popover event routing for the kit screens (see client.kit).
+        KitScale.init();
+    }
 
     @SubscribeEvent
     static void onRegisterScreens(RegisterMenuScreensEvent event) {

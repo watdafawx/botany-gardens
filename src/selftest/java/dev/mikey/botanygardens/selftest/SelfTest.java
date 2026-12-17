@@ -3,12 +3,21 @@ package dev.mikey.botanygardens.selftest;
 import com.mojang.logging.LogUtils;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
 import dev.mikey.botanygardens.block.entity.GardenCell;
+import dev.mikey.botanygardens.block.menu.CellProgressData;
 import dev.mikey.botanygardens.block.menu.GardenScreen;
+import dev.mikey.botanygardens.client.kit.GuiKitTheme;
+import dev.mikey.botanygardens.client.kit.KitPopovers;
+import dev.mikey.botanygardens.client.kit.KitScale;
+import dev.mikey.botanygardens.client.kit.KitScalePrefs;
+import dev.mikey.botanygardens.client.kit.ThemeMode;
 import dev.mikey.botanygardens.init.ModBlocks;
+import dev.mikey.botanygardens.init.ModItems;
 import net.darkhax.botanypots.common.impl.block.entity.BotanyPotBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
@@ -217,6 +226,183 @@ public final class SelfTest {
                     });
                 })
                 .run(() -> Minecraft.getInstance().setScreen(null)));
+
+        out.add(guiKit());
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // GUI kit scenario: both themes, the display cog + popover, scale steps, layout fit, cell tick boxes
+    // ---------------------------------------------------------------------------------------------
+
+    private static GardenScreen gs() {
+        return Minecraft.getInstance().screen instanceof GardenScreen g ? g : null;
+    }
+
+    /** A real press and release at the widget's centre, routed like mouse input (popover first, then the screen). */
+    private static void clickWidget(AbstractWidget w) {
+        KitPopovers.click(Minecraft.getInstance().screen, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+    }
+
+    private static void expect(List<String> f, boolean ok, String msg) {
+        if (!ok) f.add(msg);
+    }
+
+    private static List<String> layoutFits(String when) {
+        List<String> f = new ArrayList<>();
+        GardenScreen g = gs();
+        if (g == null) return List.of(when + ": no garden screen");
+        Screen s = g;
+        expect(f, g.devLeft() >= 0 && g.devTop() >= 0 && g.devLeft() + g.devWidth() <= s.width && g.devTop() + g.devHeight() <= s.height,
+                when + ": panel " + g.devWidth() + "x" + g.devHeight() + " at " + g.devLeft() + "," + g.devTop() + " does not fit " + s.width + "x" + s.height + " gui px");
+        return f;
+    }
+
+    private static List<String> themeChecks(boolean wantDark) {
+        List<String> f = new ArrayList<>();
+        GardenScreen g = gs();
+        if (g == null) return List.of("no garden screen");
+        GuiKitTheme t = g.devTheme();
+        log("    " + t.contrastSummary());
+        expect(f, t.dark == wantDark, "theme dark=" + t.dark + ", wanted " + wantDark);
+        expect(f, GuiKitTheme.contrastRatio(t.text, t.panelBg) >= 4.5, "text contrast on panel " + GuiKitTheme.contrastRatio(t.text, t.panelBg));
+        expect(f, GuiKitTheme.contrastRatio(t.muted, t.panelBg) >= 4.5, "muted contrast on panel " + GuiKitTheme.contrastRatio(t.muted, t.panelBg));
+        expect(f, GuiKitTheme.contrastRatio(t.btnText, t.btnBg) >= 4.5, "button text contrast " + GuiKitTheme.contrastRatio(t.btnText, t.btnBg));
+        return f;
+    }
+
+    private static Seq guiKit() {
+        return new Seq("gui-kit")
+                .run(() -> {
+                    // A big, known window so panel-fit checks mean something (the dev window defaults to 854x480).
+                    Minecraft mc = Minecraft.getInstance();
+                    org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), 1920, 1080);
+                    // The game's own GUI scale: 3, the usual 1080p choice (vanilla Auto would be 4, where the 312 px tall panel
+                    // cannot fit 270 gui px; the cog's Auto step exists for that, and is asserted below).
+                    mc.options.guiScale().set(3);
+                    mc.resizeDisplay();
+                    GuiKitTheme.saveMode(ThemeMode.LIGHT);
+                    KitScalePrefs.set("garden_pot", 0);
+                })
+                .waitTicks(20)
+                .onServerRun(p -> {
+                    GardenBlockEntity g = garden(p);
+                    g.setItem(GardenBlockEntity.CELL_SLOTS, new ItemStack(Items.WHEAT, 17));
+                    g.setItem(GardenBlockEntity.CELL_SLOTS + 1, new ItemStack(Items.CARROT, 5));
+                    g.setItem(GardenBlockEntity.CELL_SLOTS + 2, new ItemStack(Items.DIAMOND, 2));
+                    g.setItem(GardenBlockEntity.CELL_SLOTS + GardenBlockEntity.OUTPUT_SLOTS, new ItemStack(ModItems.SPEED_UPGRADE.get()));
+                    g.energy.receiveEnergy(40000, false);
+                    g.setChanged();
+                    p.openMenu(g);
+                })
+                .waitUntil(() -> gs() != null, 100, "garden screen never opened (gui-kit)")
+                .waitTicks(SETTLE)
+                .check("kit-light", () -> {
+                    List<String> f = themeChecks(false);
+                    f.addAll(layoutFits("game scale"));
+                    expect(f, gs().devDisplay().devTrigger() != null, "no display cog");
+                    expect(f, gs().devCellToggles().size() == GardenBlockEntity.GRID_SIZE, "cell tick boxes " + gs().devCellToggles().size());
+                    return f;
+                })
+                // --- cell tick box: a real click flips the server-side cell, the box follows the synced state
+                .run(() -> clickWidget(gs().devCellToggles().get(0)))
+                .waitTicks(20)
+                .check("kit-cell-toggle-off", () -> {
+                    List<String> f = new ArrayList<>();
+                    expect(f, !onServer(p -> garden(p).getCell(0).enabled), "server cell 0 still enabled after the tick box click");
+                    expect(f, !gs().devCellToggles().get(0).isChecked(), "tick box 0 still ticked");
+                    expect(f, gs().getMenu().getCellProgress(0) == CellProgressData.DISABLED, "menu progress for cell 0 is not DISABLED");
+                    return f;
+                })
+                .run(() -> clickWidget(gs().devCellToggles().get(0)))
+                .waitTicks(20)
+                .check("kit-cell-toggle-on", () -> {
+                    List<String> f = new ArrayList<>();
+                    expect(f, onServer(p -> garden(p).getCell(0).enabled), "server cell 0 not re-enabled");
+                    expect(f, gs().devCellToggles().get(0).isChecked(), "tick box 0 not ticked again");
+                    return f;
+                })
+                // --- display cog: plain click opens the popover titled Display with both theme buttons
+                .run(() -> clickWidget(gs().devDisplay().devTrigger()))
+                .waitTicks(8)
+                .check("kit-light-popover", () -> {
+                    List<String> f = new ArrayList<>();
+                    expect(f, KitPopovers.open(gs()) != null, "cog click did not open the popover");
+                    expect(f, gs().devDisplay().devThemeButtons().size() == 2, "theme buttons " + gs().devDisplay().devThemeButtons().size());
+                    expect(f, gs().devDisplay().devScaleLabel().equals("Game"), "scale label " + gs().devDisplay().devScaleLabel() + " (default must be Game)");
+                    return f;
+                })
+                // click the Dark choice inside the popover: theme switches live, popover stays open
+                .run(() -> clickWidget(gs().devDisplay().devThemeButtons().get(1)))
+                .waitTicks(8)
+                .check("kit-dark-popover", () -> {
+                    List<String> f = themeChecks(true);
+                    expect(f, KitPopovers.open(gs()) != null, "popover closed after picking a theme");
+                    expect(f, GuiKitTheme.savedMode() == ThemeMode.DARK, "dark was not saved");
+                    return f;
+                })
+                .run(() -> KitPopovers.keyPressed(gs(), org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0))
+                .waitTicks(8)
+                .check("kit-dark", () -> {
+                    List<String> f = themeChecks(true);
+                    expect(f, KitPopovers.open(gs()) == null, "Esc did not close the popover");
+                    expect(f, gs() != null, "Esc closed the whole screen instead of just the popover");
+                    return f;
+                })
+                // Ctrl+click on the cog flips light/dark at once
+                .run(() -> gs().devDisplay().devPress(true, false))
+                .waitTicks(6)
+                .check("kit-ctrl-click-to-light", () -> themeChecks(false))
+                .run(() -> gs().devDisplay().devPress(true, false))
+                .waitTicks(6)
+                .check("kit-ctrl-click-back-to-dark", () -> themeChecks(true))
+                // --- scale: open the popover, commit a step (what releasing the slider does); the screen rebuilds and the popover reopens
+                .run(() -> gs().devDisplay().devPress(false, false))
+                .waitTicks(6)
+                .run(() -> gs().devDisplay().devSetScaleStep(3)) // 0 Game, 1 Auto, 2 = 1x, 3 = 2x
+                .waitTicks(12)
+                .check("kit-scale-2x", () -> {
+                    List<String> f = layoutFits("2x");
+                    expect(f, Minecraft.getInstance().getWindow().getGuiScale() == 2.0, "window scale " + Minecraft.getInstance().getWindow().getGuiScale() + ", wanted 2");
+                    expect(f, KitScalePrefs.get("garden_pot") == 2, "saved scale " + KitScalePrefs.get("garden_pot"));
+                    expect(f, KitPopovers.open(gs()) != null, "popover did not reopen on the rebuilt screen");
+                    expect(f, gs().devDisplay().devScaleLabel().equals("2x"), "slider label " + gs().devDisplay().devScaleLabel());
+                    return f;
+                })
+                // Shift+click steps to the next scale (3x)
+                .run(() -> gs().devDisplay().devPress(false, true))
+                .waitTicks(12)
+                .check("kit-scale-shift-click", () -> {
+                    List<String> f = new ArrayList<>();
+                    expect(f, Minecraft.getInstance().getWindow().getGuiScale() == 3.0, "window scale after shift+click " + Minecraft.getInstance().getWindow().getGuiScale() + ", wanted 3");
+                    return f;
+                })
+                .run(() -> gs().devDisplay().devSetScaleStep(1)) // Auto
+                .waitTicks(12)
+                .check("kit-scale-auto", () -> {
+                    List<String> f = layoutFits("auto");
+                    var w = Minecraft.getInstance().getWindow();
+                    expect(f, w.getGuiScale() == KitScale.autoScale(w.getWidth(), w.getHeight(), 340, 330), "auto scale " + w.getGuiScale());
+                    expect(f, KitScalePrefs.get("garden_pot") == KitScale.AUTO, "saved scale " + KitScalePrefs.get("garden_pot"));
+                    return f;
+                })
+                .run(() -> gs().devDisplay().devSetScaleStep(0)) // back to Game
+                .waitTicks(12)
+                .check("kit-scale-game", () -> {
+                    List<String> f = new ArrayList<>();
+                    Minecraft mc = Minecraft.getInstance();
+                    expect(f, mc.getWindow().getGuiScale() == mc.getWindow().calculateScale(mc.options.guiScale().get(), mc.isEnforceUnicode()),
+                            "window scale " + mc.getWindow().getGuiScale() + " is not the game's");
+                    expect(f, KitScalePrefs.get("garden_pot") == 0, "saved scale " + KitScalePrefs.get("garden_pot"));
+                    log("    game scale " + mc.getWindow().getGuiScale() + ", fit check: " + layoutFits("game scale"));
+                    return f;
+                })
+                .run(() -> Minecraft.getInstance().setScreen(null))
+                .waitTicks(10)
+                .check("kit-closed-restores-game-scale", () -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    return mc.getWindow().getGuiScale() == mc.getWindow().calculateScale(mc.options.guiScale().get(), mc.isEnforceUnicode())
+                            ? List.of() : List.of("window scale " + mc.getWindow().getGuiScale() + " after closing");
+                });
     }
 
     private static void fill(GardenCell c, Item pot, ItemStack soil, ItemStack seed) {

@@ -1,8 +1,14 @@
 package dev.mikey.botanygardens.block.menu;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.mikey.botanygardens.BotanyGardens;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
+import dev.mikey.botanygardens.client.kit.GuiKitTheme;
+import dev.mikey.botanygardens.client.kit.KitCheckbox;
+import dev.mikey.botanygardens.client.kit.KitDisplayMenu;
+import dev.mikey.botanygardens.client.kit.KitScaleBinding;
+import dev.mikey.botanygardens.client.kit.KitScaled;
+import dev.mikey.botanygardens.client.kit.KitSprites;
+import dev.mikey.botanygardens.client.kit.ThemeMode;
 import dev.mikey.botanygardens.compat.dimstorage.DimGardenBlockEntity;
 import dev.mikey.botanygardens.upgrade.GardenUpgradeSupport;
 import net.minecraft.ChatFormatting;
@@ -17,36 +23,27 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Garden-themed placeholder background (filled rectangles + bevel, no texture asset) - functional,
- * not final art, but styled to read as "potting shed" rather than vanilla gray. A tiled procedural
- * wood texture was tried here and reverted - didn't read well at actual GUI scale regardless of how
- * subtle the grain was tuned. Slot positions come straight from {@link GardenMenu}'s layout
- * constants.
+ * The Garden Pot's container screen, drawn entirely with the shared AE2-style GUI kit
+ * ({@code client.kit}): the panel, slot cells, cell tick boxes, progress and energy wells, divider, text colours and the
+ * display cog (theme + per-screen GUI scale) all come from {@link GuiKitTheme} and the kit widgets, so it follows AE2's own
+ * look (light or Darkmode pack) when AE2 is installed and the kit's own light/dark skin otherwise.
+ *
+ * <p>Slot positions come straight from {@link GardenMenu}'s layout constants; the slots themselves, click handling and
+ * quick-move are the vanilla container behaviour - only the look is the kit's.
  */
-public class GardenScreen extends AbstractContainerScreen<GardenMenu> {
+public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements KitScaled {
 
-    private static final int PANEL_COLOR = 0xFFD7C9A3;
-    private static final int PANEL_BORDER = 0xFF4E3B26;
-    private static final int SLOT_COLOR = 0xFF6B4F3B;
-    private static final int POT_KIND_SLOT_COLOR = 0xFFC9A227;
-    private static final int OUTPUT_SLOT_COLOR = 0xFF8A6D4F;
-    private static final int SLOT_LIGHT_EDGE = 0xFF8E7454;
-    private static final int SLOT_DARK_EDGE = 0xFF2E2115;
-    // Lighter than SLOT_DARK_EDGE - just the soil/seed/tool slots' outline, so they read a touch
-    // softer than the pot-kind/output/upgrade slots around them.
-    private static final int SOFT_SLOT_EDGE = 0xFF5E4A36;
-    private static final int LABEL_COLOR = 0xFF4E3B26;
-    private static final int BAR_BG_COLOR = 0xFF3E2F22;
-    private static final int BAR_FILL_COLOR = 0xFF5DAE4C;
-    private static final int BAR_DISABLED_COLOR = 0xFF8A7B6B;
+    /** Auto picks the largest scale that leaves the panel this many GUI pixels (panel plus margin). */
+    private static final int FIT_W = 340;
+    private static final int FIT_H = 330;
+    private static final KitScaleBinding SCALE = KitScaleBinding.forScreen("garden_pot", FIT_W, FIT_H);
+
     private static final int BAR_HEIGHT = 3;
-    private static final int TOGGLE_ON_COLOR = 0xFF5DAE4C;
-    private static final int TOGGLE_OFF_COLOR = 0xFFA33A2E;
-    private static final int TOGGLE_SIZE = 14;
-    private static final int UPGRADE_VALUE_COLOR = 0xFF4E3B26;
-    private static final int UPGRADE_EMPTY_COLOR = 0xFF8F7C68;
-
     private static final String[] UPGRADE_NAMES = {"Speed", "Output", "Energy", "Fortune"};
+
+    private GuiKitTheme theme = GuiKitTheme.load();
+    private KitDisplayMenu display;
+    private final List<KitCheckbox> cellToggles = new ArrayList<>();
 
     public GardenScreen(GardenMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, title);
@@ -56,112 +53,163 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> {
         this.titleLabelX = GardenMenu.GRID_LEFT;
     }
 
+    @Override
+    public KitScaleBinding scaleBinding() {
+        return SCALE;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        this.theme = GuiKitTheme.load();
+
+        // One tick box per cell, on the 18x18 cell to the right of that cluster's 4 slots (replaces the hand-drawn
+        // green check / red X square). The state is mirrored from the synced progress data every frame (see render).
+        this.cellToggles.clear();
+        for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
+            final int cell = i;
+            final KitCheckbox box = new KitCheckbox(() -> this.theme, this.leftPos + this.toggleX(i) + (GardenMenu.SLOT - KitCheckbox.SIZE) / 2,
+                    this.topPos + this.cellY(i) + (GardenMenu.SLOT - KitCheckbox.SIZE) / 2, Component.empty(), this.isCellEnabled(i),
+                    on -> this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, cell));
+            this.cellToggles.add(this.addRenderableWidget(box));
+        }
+
+        this.display = new KitDisplayMenu(this, () -> this.theme, this::setThemeMode, SCALE);
+        this.addRenderableWidget(this.display.trigger(this.leftPos + this.imageWidth - 22, this.topPos + 5));
+    }
+
+    private void setThemeMode(ThemeMode mode) {
+        GuiKitTheme.saveMode(mode);
+        this.theme = GuiKitTheme.load(mode);
+    }
+
+    private int cellX(int index) {
+        return GardenMenu.GRID_LEFT + (index % 3) * (GardenMenu.CLUSTER_WIDTH + GardenMenu.CLUSTER_GAP);
+    }
+
+    private int cellY(int index) {
+        return GardenMenu.GRID_TOP + (index / 3) * (GardenMenu.SLOT + GardenMenu.CLUSTER_GAP);
+    }
+
+    private int toggleX(int index) {
+        return this.cellX(index) + GardenMenu.TOGGLE_OFFSET;
+    }
+
+    private boolean isCellEnabled(int index) {
+        return this.menu.getCellProgress(index) != CellProgressData.DISABLED;
+    }
+
     /** {@code AbstractContainerScreen.render()} never calls {@code this.renderTooltip(...)} itself -
      * every vanilla screen (Hopper, Furnace, ...) overrides {@code render()} separately and calls it
-     * after {@code super.render(...)}. Without this override our {@code renderTooltip} below was dead
-     * code, never invoked - which is why every tooltip in this GUI, including vanilla's own item
-     * hover tooltip, silently stopped appearing. */
+     * after {@code super.render(...)}. */
     @Override
     public void render(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        for (int i = 0; i < this.cellToggles.size(); i++) {
+            this.cellToggles.get(i).setChecked(this.isCellEnabled(i));
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
         this.renderTooltip(graphics, mouseX, mouseY);
     }
 
     @Override
     protected void renderBg(@NotNull GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        RenderSystem.disableBlend();
-        graphics.fill(this.leftPos, this.topPos, this.leftPos + this.imageWidth, this.topPos + this.imageHeight, PANEL_COLOR);
-        graphics.renderOutline(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, PANEL_BORDER);
-        graphics.renderOutline(this.leftPos + 2, this.topPos + 2, this.imageWidth - 4, this.imageHeight - 4, SLOT_LIGHT_EDGE);
+        final GuiKitTheme t = this.theme;
+        t.drawPanel(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
 
         for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
-            final int col = i % 3;
-            final int row = i / 3;
-            final int x = GardenMenu.GRID_LEFT + col * (GardenMenu.CLUSTER_WIDTH + GardenMenu.CLUSTER_GAP);
-            final int y = GardenMenu.GRID_TOP + row * (GardenMenu.SLOT + GardenMenu.CLUSTER_GAP);
-            this.slotSquare(graphics, x, y, POT_KIND_SLOT_COLOR);
-            for (int s = 1; s < GardenBlockEntity.CLUSTER_SLOTS; s++) {
-                this.slotSquare(graphics, x + s * GardenMenu.SLOT, y, SLOT_COLOR, SOFT_SLOT_EDGE);
+            final int x = this.cellX(i);
+            final int y = this.cellY(i);
+            for (int s = 0; s < GardenBlockEntity.CLUSTER_SLOTS; s++) {
+                this.slot(graphics, x + s * GardenMenu.SLOT, y);
             }
-            final int progress = this.menu.getCellProgress(i);
-            this.progressBar(graphics, x, y + GardenMenu.SLOT + 1, GardenBlockEntity.CLUSTER_SLOTS * GardenMenu.SLOT, progress);
-            this.toggleButton(graphics, x + GardenMenu.TOGGLE_OFFSET, y, progress != CellProgressData.DISABLED);
+            // The pot-kind slot (first of the four) gets a gold keyline so it reads as "the pot goes here".
+            graphics.renderOutline(this.leftPos + x + 1, this.topPos + y + 1, 16, 16, this.potKindAccent());
+            this.progressBar(graphics, x, y + GardenMenu.SLOT + 1, GardenBlockEntity.CLUSTER_SLOTS * GardenMenu.SLOT, this.menu.getCellProgress(i));
         }
-
-        // A short label above the output bank - plain and horizontal now that the bank is left-aligned
-        // (not centered under the wider pot grid), so there's no longer a cramped margin to its left
-        // for the old vertical version.
-        graphics.drawString(this.font, Component.translatable("botanygardens.gui.output"),
-                this.leftPos + GardenMenu.OUTPUT_LEFT, this.topPos + GardenMenu.OUTPUT_TOP - 10, LABEL_COLOR, false);
 
         for (int i = 0; i < GardenBlockEntity.OUTPUT_SLOTS; i++) {
-            final int x = GardenMenu.OUTPUT_LEFT + (i % GardenMenu.OUTPUT_COLUMNS) * GardenMenu.SLOT;
-            final int y = GardenMenu.OUTPUT_TOP + (i / GardenMenu.OUTPUT_COLUMNS) * GardenMenu.SLOT;
-            this.slotSquare(graphics, x, y, OUTPUT_SLOT_COLOR);
+            this.slot(graphics, GardenMenu.OUTPUT_LEFT + (i % GardenMenu.OUTPUT_COLUMNS) * GardenMenu.SLOT,
+                    GardenMenu.OUTPUT_TOP + (i / GardenMenu.OUTPUT_COLUMNS) * GardenMenu.SLOT);
         }
-
-        // The Garden Pot's own 4 shared upgrade slots - stacked vertically to the right of the output
-        // bank (see GardenMenu.UPGRADE_COL_LEFT/TOP), one stat line drawn directly beside each in
-        // renderLabels instead of a routed connector - simpler, and there's no "which is which"
-        // ambiguity since the text sits right next to its own slot, not off in a corner. Always drawn
-        // now - these are our own items, not gated on any optional mod.
         for (int i = 0; i < GardenBlockEntity.UPGRADE_SLOTS; i++) {
-            this.slotSquare(graphics, GardenMenu.UPGRADE_COL_LEFT, GardenMenu.UPGRADE_COL_TOP + i * GardenMenu.SLOT);
+            this.slot(graphics, GardenMenu.UPGRADE_COL_LEFT, GardenMenu.UPGRADE_COL_TOP + i * GardenMenu.SLOT);
         }
-
-        // Same X as the output bank - both are 9 wide, so they line up and read as one column.
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.slotSquare(graphics, GardenMenu.OUTPUT_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + row * GardenMenu.SLOT);
+                this.slot(graphics, GardenMenu.OUTPUT_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + row * GardenMenu.SLOT);
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.slotSquare(graphics, GardenMenu.OUTPUT_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + 3 * GardenMenu.SLOT + 8);
+            this.slot(graphics, GardenMenu.OUTPUT_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + 3 * GardenMenu.SLOT + 8);
         }
 
-        // A quick separator between the garden's own inventory (everything above) and the player's -
-        // an engraved-looking line (dark over light) rather than just bare gap, same bevel idea as
-        // slotSquare's own edges. GardenMenu.SEPARATOR_Y is measured from the *upgrade column's*
-        // bottom (4 rows), not the output bank's (3 rows) - the column is a row taller, so anchoring
-        // this to the output bank instead drew the line straight through the 4th upgrade slot.
-        final int sepY = this.topPos + GardenMenu.SEPARATOR_Y;
-        final int sepLeft = this.leftPos + GardenMenu.GRID_LEFT;
-        final int sepRight = this.leftPos + this.imageWidth - GardenMenu.GRID_LEFT;
-        graphics.fill(sepLeft, sepY, sepRight, sepY + 1, SLOT_DARK_EDGE);
-        graphics.fill(sepLeft, sepY + 1, sepRight, sepY + 2, SLOT_LIGHT_EDGE);
+        // Etched divider between the garden's own inventory and the player's. SEPARATOR_Y is measured from the
+        // upgrade column's bottom (4 rows), not the output bank's (3 rows).
+        t.drawDivider(graphics, this.leftPos + GardenMenu.GRID_LEFT, this.topPos + GardenMenu.SEPARATOR_Y,
+                this.imageWidth - GardenMenu.GRID_LEFT * 2);
 
-        // Undo the disableBlend() above - left disabled, it also suppressed every alpha-blended draw
-        // for the rest of the frame, including vanilla's own item tooltips (renderComponentTooltip and
-        // the item-hover tooltip both rely on blending being on).
-        RenderSystem.enableBlend();
+        final GardenBlockEntity pot = this.menu.getPot();
+        if (pot != null && pot.energy.getMaxEnergyStored() > 0) {
+            final int bx = this.leftPos + GardenMenu.GRID_LEFT + 118;
+            final int by = this.topPos + 17;
+            final int bw = 110;
+            t.drawInsetFrame(graphics, bx, by, bw, 5, t.wellBg);
+            final int filled = Math.round(bw * Math.clamp((float) pot.energy.getEnergyStored() / pot.energy.getMaxEnergyStored(), 0f, 1f));
+            if (filled > 0) {
+                graphics.fill(bx, by, bx + filled, by + 5, t.accentGold);
+            }
+        }
     }
 
-    /** Stat text drawn directly beside each vertical upgrade slot (see {@link GardenMenu#UPGRADE_COL_LEFT}) -
-     * no separate icon or connector needed, since "next to its own slot" already answers which is
-     * which. Occupied slots show their current value, empty ones show a dim placeholder so all 4
-     * types are always visible in the same order. */
+    /** Gold keyline for the pot-kind slots, translucent so it follows the slot's own shading in both themes. */
+    private int potKindAccent() {
+        return this.theme.dark ? 0xA0FFC94D : 0xB0B07A1C;
+    }
+
+    private void slot(GuiGraphics graphics, int x, int y) {
+        KitSprites.drawSlot(graphics, this.theme, this.leftPos + x - 1, this.topPos + y - 1);
+    }
+
+    private void progressBar(GuiGraphics graphics, int x, int y, int width, int percent) {
+        final int left = this.leftPos + x;
+        final int top = this.topPos + y;
+        this.theme.drawInsetFrame(graphics, left, top, width, BAR_HEIGHT, this.theme.wellBg);
+        if (percent == CellProgressData.DISABLED) {
+            graphics.fill(left, top, left + width, top + BAR_HEIGHT, (0x70 << 24) | (this.theme.rowMuted & 0xFFFFFF));
+            return;
+        }
+        final int filled = Math.round(width * Math.clamp(percent, 0, 100) / 100f);
+        if (filled > 0) {
+            graphics.fill(left, top, left + filled, top + BAR_HEIGHT, this.theme.dark ? 0xFF4ADE80 : 0xFF167A3A);
+        }
+    }
+
+    /** Title, status lines and per-slot upgrade stats, all in the kit's contrast-checked text colours (no drop shadow). */
     @Override
     protected void renderLabels(@NotNull GuiGraphics graphics, int mouseX, int mouseY) {
-        super.renderLabels(graphics, mouseX, mouseY);
+        final GuiKitTheme t = this.theme;
+        graphics.drawString(this.font, this.title, this.titleLabelX, this.titleLabelY, t.text, false);
+        graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, t.text, false);
 
-        // FE indicator right under the title - shown whenever the pot has any energy capacity at all
-        // (always true today; the port isn't gated on PowerPots being installed, same as Jade's own
-        // energy line).
+        // FE indicator right under the title - shown whenever the pot has any energy capacity at all.
         final GardenBlockEntity pot = this.menu.getPot();
         int statusY = 16;
         if (pot != null && pot.energy.getMaxEnergyStored() > 0) {
             graphics.drawString(this.font, Component.translatable("botanygardens.gui.energy", pot.energy.getEnergyStored(), pot.energy.getMaxEnergyStored()),
-                    GardenMenu.GRID_LEFT, statusY, LABEL_COLOR, false);
+                    GardenMenu.GRID_LEFT, statusY, t.text, false);
             statusY += 10;
             graphics.drawString(this.font, Component.translatable("botanygardens.gui.energy_usage", pot.energyUsage),
-                    GardenMenu.GRID_LEFT, statusY, LABEL_COLOR, false);
+                    GardenMenu.GRID_LEFT, statusY, t.muted, false);
             statusY += 10;
         }
         // Dimensional Garden Pot only - which Dim Storage frequency this pot's output is bound to.
         if (BotanyGardens.isDimStorageLoaded() && pot instanceof DimGardenBlockEntity dimPot) {
             graphics.drawString(this.font, Component.translatable("botanygardens.gui.frequency", dimPot.getFrequency().channel()),
-                    GardenMenu.GRID_LEFT, statusY, LABEL_COLOR, false);
+                    GardenMenu.GRID_LEFT, statusY, t.accentBlue, false);
         }
+
+        graphics.drawString(this.font, Component.translatable("botanygardens.gui.output"),
+                GardenMenu.OUTPUT_LEFT, GardenMenu.OUTPUT_TOP - 10, t.muted, false);
 
         for (int i = 0; i < GardenBlockEntity.UPGRADE_SLOTS; i++) {
             final ItemStack stack = this.menu.getUpgradeStack(i);
@@ -169,11 +217,11 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> {
             final int color;
             if (stack.isEmpty()) {
                 value = "-";
-                color = UPGRADE_EMPTY_COLOR;
+                color = t.muted;
             } else {
                 final int percent = Math.round(GardenUpgradeSupport.getSlotBonusPercent(stack));
                 value = (percent >= 0 ? "+" : "") + percent + "%";
-                color = UPGRADE_VALUE_COLOR;
+                color = t.text;
             }
             final String line = UPGRADE_NAMES[i] + " " + value;
             final int y = GardenMenu.UPGRADE_COL_TOP + i * GardenMenu.SLOT + 5;
@@ -184,8 +232,8 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> {
     @Override
     protected void renderTooltip(@NotNull GuiGraphics graphics, int mouseX, int mouseY) {
         for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
-            if (this.isHoveringToggle(i, mouseX, mouseY)) {
-                final boolean enabled = this.menu.getCellProgress(i) != CellProgressData.DISABLED;
+            if (this.cellToggles.size() > i && this.cellToggles.get(i).isHovered()) {
+                final boolean enabled = this.isCellEnabled(i);
                 graphics.renderComponentTooltip(this.font, List.of(
                         Component.translatable(enabled ? "botanygardens.tooltip.enabled" : "botanygardens.tooltip.disabled").withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED)
                 ), mouseX, mouseY);
@@ -219,82 +267,33 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> {
         super.renderTooltip(graphics, mouseX, mouseY);
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
-            if (this.isHoveringToggle(i, (int) mouseX, (int) mouseY)) {
-                this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, i);
-                return true;
-            }
-        }
-        return super.mouseClicked(mouseX, mouseY, button);
+    // ---- hooks for the dev selftest ----
+
+    public KitDisplayMenu devDisplay() {
+        return this.display;
     }
 
-    private boolean isHoveringToggle(int cellIndex, int mouseX, int mouseY) {
-        final int col = cellIndex % 3;
-        final int row = cellIndex / 3;
-        final int x = this.leftPos + GardenMenu.GRID_LEFT + col * (GardenMenu.CLUSTER_WIDTH + GardenMenu.CLUSTER_GAP) + GardenMenu.TOGGLE_OFFSET;
-        final int y = this.topPos + GardenMenu.GRID_TOP + row * (GardenMenu.SLOT + GardenMenu.CLUSTER_GAP);
-        return mouseX >= x && mouseX < x + TOGGLE_SIZE && mouseY >= y && mouseY < y + TOGGLE_SIZE;
+    public GuiKitTheme devTheme() {
+        return this.theme;
     }
 
-    // Pixel-drawn check mark (short down-stroke, long up-stroke) and X mark, each a path of 2x2 dots
-    // in the toggle box's own 14x14 local space - graphics.fill only draws axis-aligned rects, so a
-    // true diagonal isn't possible; stepping single pixels along the diagonal like this is the usual
-    // pixel-art way to fake one.
-    private static final int[][] CHECK_MARK_DOTS = {
-            {2, 6}, {3, 7}, {4, 8}, {5, 9}, {6, 8}, {7, 7}, {8, 6}, {9, 5}, {10, 4}, {11, 3}
-    };
-    private static final int[][] X_MARK_DOTS = {
-            {2, 2}, {3, 3}, {4, 4}, {5, 5}, {6, 6}, {7, 7}, {8, 8}, {9, 9}, {10, 10}, {11, 11},
-            {11, 2}, {10, 3}, {9, 4}, {8, 5}, {7, 6}, {6, 7}, {5, 8}, {4, 9}, {3, 10}, {2, 11}
-    };
-    private static final int MARK_COLOR = 0xFFF5EEDD;
-
-    /** Enable/disable indicator for one cell - green with a check mark when on, red with an X when
-     * off, click toggles it (see {@link GardenMenu#clickMenuButton}). */
-    private void toggleButton(GuiGraphics graphics, int x, int y, boolean enabled) {
-        final int left = this.leftPos + x + (GardenMenu.SLOT - TOGGLE_SIZE) / 2;
-        final int top = this.topPos + y + (GardenMenu.SLOT - TOGGLE_SIZE) / 2;
-        graphics.fill(left - 1, top - 1, left + TOGGLE_SIZE + 1, top + TOGGLE_SIZE + 1, SLOT_DARK_EDGE);
-        graphics.fill(left, top, left + TOGGLE_SIZE, top + TOGGLE_SIZE, enabled ? TOGGLE_ON_COLOR : TOGGLE_OFF_COLOR);
-        for (final int[] dot : enabled ? CHECK_MARK_DOTS : X_MARK_DOTS) {
-            graphics.fill(left + dot[0], top + dot[1], left + dot[0] + 2, top + dot[1] + 2, MARK_COLOR);
-        }
+    public List<KitCheckbox> devCellToggles() {
+        return List.copyOf(this.cellToggles);
     }
 
-    private void progressBar(GuiGraphics graphics, int x, int y, int width, int percent) {
-        final int left = this.leftPos + x;
-        final int top = this.topPos + y;
-        if (percent == CellProgressData.DISABLED) {
-            graphics.fill(left, top, left + width, top + BAR_HEIGHT, BAR_DISABLED_COLOR);
-            return;
-        }
-        graphics.fill(left, top, left + width, top + BAR_HEIGHT, BAR_BG_COLOR);
-        final int filled = Math.round(width * Math.clamp(percent, 0, 100) / 100f);
-        if (filled > 0) {
-            graphics.fill(left, top, left + filled, top + BAR_HEIGHT, BAR_FILL_COLOR);
-        }
+    public int devLeft() {
+        return this.leftPos;
     }
 
-    private void slotSquare(GuiGraphics graphics, int x, int y) {
-        this.slotSquare(graphics, x, y, SLOT_COLOR);
+    public int devTop() {
+        return this.topPos;
     }
 
-    private void slotSquare(GuiGraphics graphics, int x, int y, int color) {
-        this.slotSquare(graphics, x, y, color, SLOT_DARK_EDGE);
+    public int devWidth() {
+        return this.imageWidth;
     }
 
-    /** A slightly inset, beveled square - dark top/left, light bottom/right - so slots read as
-     * pressed into the panel instead of flat rectangles. {@code outlineColor} is the outer border
-     * only (the inner bevel highlight is always {@link #SLOT_LIGHT_EDGE}) - soil/seed/tool slots use
-     * a lighter one than the pot-kind/output/upgrade slots around them. */
-    private void slotSquare(GuiGraphics graphics, int x, int y, int color, int outlineColor) {
-        final int left = this.leftPos + x - 1;
-        final int top = this.topPos + y - 1;
-        graphics.fill(left, top, left + 18, top + 18, outlineColor);
-        graphics.fill(left + 1, top + 1, left + 17, top + 17, color);
-        graphics.fill(left + 1, top + 16, left + 17, top + 17, SLOT_LIGHT_EDGE);
-        graphics.fill(left + 16, top + 1, left + 17, top + 17, SLOT_LIGHT_EDGE);
+    public int devHeight() {
+        return this.imageHeight;
     }
 }
