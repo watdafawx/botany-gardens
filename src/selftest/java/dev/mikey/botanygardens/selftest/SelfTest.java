@@ -382,7 +382,7 @@ public final class SelfTest {
                 .check("kit-scale-auto", () -> {
                     List<String> f = layoutFits("auto");
                     var w = Minecraft.getInstance().getWindow();
-                    expect(f, w.getGuiScale() == KitScale.autoScale(w.getWidth(), w.getHeight(), 340, 330), "auto scale " + w.getGuiScale());
+                    expect(f, w.getGuiScale() == KitScale.autoScale(w.getWidth(), w.getHeight(), 340, 270), "auto scale " + w.getGuiScale());
                     expect(f, KitScalePrefs.get("garden_pot") == KitScale.AUTO, "saved scale " + KitScalePrefs.get("garden_pot"));
                     return f;
                 })
@@ -397,6 +397,18 @@ public final class SelfTest {
                     log("    game scale " + mc.getWindow().getGuiScale() + ", fit check: " + layoutFits("game scale"));
                     return f;
                 })
+                // 266 px tall: the panel also fits the vanilla 1080p Auto scale of 4 (480x270 gui px)
+                .run(() -> {
+                    Minecraft.getInstance().options.guiScale().set(4);
+                    Minecraft.getInstance().resizeDisplay();
+                })
+                .waitTicks(12)
+                .check("kit-fits-at-game-scale-4", () -> layoutFits("game scale 4"))
+                .run(() -> {
+                    Minecraft.getInstance().options.guiScale().set(3);
+                    Minecraft.getInstance().resizeDisplay();
+                })
+                .waitTicks(12)
                 .run(() -> Minecraft.getInstance().setScreen(null))
                 .waitTicks(10)
                 .check("kit-closed-restores-game-scale", () -> {
@@ -454,6 +466,15 @@ public final class SelfTest {
                 .onServerRun(p -> p.openMenu(garden(p))) // its inventory grid shows the items at GUI scale
                 .waitTicks(30)
                 .check("look-inventory-items", () -> List.of())
+                // output bank full + one paused cell: the status well shows FULL and the blocked / paused cell colours
+                .onServerRun(p -> {
+                    GardenBlockEntity g = garden(p);
+                    for (int i = 0; i < GardenBlockEntity.OUTPUT_SLOTS; i++) g.setItem(GardenBlockEntity.CELL_SLOTS + i, new ItemStack(Items.COBBLESTONE, 64));
+                    g.getCell(4).enabled = false;
+                    g.markUpdated();
+                })
+                .waitTicks(20)
+                .check("status-well-full", () -> List.of())
                 .run(() -> Minecraft.getInstance().setScreen(null));
     }
 

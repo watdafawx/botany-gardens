@@ -35,13 +35,13 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
 
     /** Auto picks the largest scale that leaves the panel this many GUI pixels (panel plus margin). */
     private static final int FIT_W = 340;
-    private static final int FIT_H = 330;
+    private static final int FIT_H = 270;
     private static final KitScaleBinding SCALE = KitScaleBinding.forScreen("garden_pot", FIT_W, FIT_H);
 
     private static final int BAR_HEIGHT = 3;
     /** Readout row (FE left, FE/t right) and the full-width energy bar below it; the cog sits in the title row above. */
-    private static final int ENERGY_TEXT_Y = 24;
-    private static final int ENERGY_BAR_Y = 35;
+    private static final int ENERGY_TEXT_Y = 22;
+    private static final int ENERGY_BAR_Y = 32;
     private static final String[] UPGRADE_NAMES = {"Speed", "Output", "Energy", "Fortune"};
 
     private GuiKitTheme theme = GuiKitTheme.load();
@@ -142,13 +142,17 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.slot(graphics, GardenMenu.INV_LEFT + col * GardenMenu.SLOT, GardenMenu.INV_TOP + 3 * GardenMenu.SLOT + 8);
+            this.slot(graphics, GardenMenu.INV_LEFT + col * GardenMenu.SLOT, GardenMenu.HOTBAR_TOP);
         }
 
         // Etched divider between the garden's own inventory and the player's. SEPARATOR_Y is measured from the
         // upgrade column's bottom (4 rows), not the output bank's (3 rows).
         t.drawDivider(graphics, this.leftPos + GardenMenu.GRID_LEFT, this.topPos + GardenMenu.SEPARATOR_Y,
                 this.imageWidth - GardenMenu.GRID_LEFT * 2);
+        // ... and a vertical one between the player's inventory and the upgrade column.
+        t.drawVerticalDivider(graphics, this.leftPos + GardenMenu.UPGRADE_DIVIDER_X, this.topPos + GardenMenu.INV_LABEL_Y,
+                GardenMenu.HOTBAR_TOP + GardenMenu.SLOT - 1 - GardenMenu.INV_LABEL_Y);
+        this.statusWell(graphics);
 
         final GardenBlockEntity pot = this.menu.getPot();
         if (pot != null && pot.energy.getMaxEnergyStored() > 0) {
@@ -162,6 +166,67 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
                 graphics.fill(bx, by, bx + filled, by + 5, t.accentGold);
             }
         }
+    }
+
+    // Cell states for the status map, derived from what the client already has (slots + synced progress).
+    private static final int CELL_PAUSED = 0;
+    private static final int CELL_EMPTY = 1;
+    private static final int CELL_GROWING = 2;
+    private static final int CELL_BLOCKED = 3;
+
+    private int usedOutputSlots() {
+        int used = 0;
+        for (int i = 0; i < GardenBlockEntity.OUTPUT_SLOTS; i++) {
+            if (this.menu.getSlot(GardenBlockEntity.CELL_SLOTS + i).hasItem()) {
+                used++;
+            }
+        }
+        return used;
+    }
+
+    private int cellState(int index, boolean outputFull) {
+        if (!this.isCellEnabled(index)) {
+            return CELL_PAUSED;
+        }
+        final int base = index * GardenBlockEntity.CLUSTER_SLOTS;
+        if (!this.menu.getSlot(base).hasItem() || !this.menu.getSlot(base + 1).hasItem() || !this.menu.getSlot(base + 2).hasItem()) {
+            return CELL_EMPTY;
+        }
+        return outputFull ? CELL_BLOCKED : CELL_GROWING;
+    }
+
+    /** A recessed well in the free cells of the output band: a 3x3 map of the cells (same order as the grid) plus how full
+     * the output bank is. Replaces the old "Growing: x/9" line, and says when growth is held because the bank is full. */
+    private void statusWell(GuiGraphics graphics) {
+        final GuiKitTheme t = this.theme;
+        final int x = this.leftPos + GardenMenu.STATUS_WELL_LEFT;
+        final int y = this.topPos + GardenMenu.STATUS_WELL_TOP;
+        t.drawInsetFrame(graphics, x, y, GardenMenu.STATUS_WELL_W, GardenMenu.STATUS_WELL_H, t.wellBg);
+
+        final int used = this.usedOutputSlots();
+        final boolean full = used >= GardenBlockEntity.OUTPUT_SLOTS;
+        final int growColor = t.dark ? 0xFF4ADE80 : 0xFF167A3A;
+        final int emptyColor = t.dark ? 0xFF2A3145 : 0xFF9EA3B6;
+        for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
+            final int color = switch (this.cellState(i, full)) {
+                case CELL_GROWING -> growColor;
+                case CELL_BLOCKED -> t.accentGold;
+                case CELL_PAUSED -> t.muted;
+                default -> emptyColor;
+            };
+            final int tx = x + 1 + (i % 3) * 5;
+            final int ty = y + 1 + (i / 3) * 5;
+            graphics.fill(tx, ty, tx + 4, ty + 4, color);
+        }
+        final String readout = full ? "FULL" : used + "/" + GardenBlockEntity.OUTPUT_SLOTS;
+        graphics.drawString(this.font, readout, x + 19, y + (GardenMenu.STATUS_WELL_H - 7) / 2 + 1,
+                full ? t.accentGold : (used == 0 ? t.muted : t.text), false);
+    }
+
+    private boolean isHoveringStatusWell(int mouseX, int mouseY) {
+        final int x = this.leftPos + GardenMenu.STATUS_WELL_LEFT - 1;
+        final int y = this.topPos + GardenMenu.STATUS_WELL_TOP - 1;
+        return mouseX >= x && mouseX < x + GardenMenu.STATUS_WELL_W + 2 && mouseY >= y && mouseY < y + GardenMenu.STATUS_WELL_H + 2;
     }
 
     private void slot(GuiGraphics graphics, int x, int y) {
@@ -204,7 +269,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
             graphics.drawString(this.font, freq, right - 16 - 6 - this.font.width(freq), this.titleLabelY, t.accentBlue, false);
         }
 
-        // How many cells are actually growing: enabled, with soil and seed in place.
+        // How many cells are actually growing: enabled, with soil and seed in place (right-aligned over the output band).
         int growing = 0;
         for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
             final int base = i * GardenBlockEntity.CLUSTER_SLOTS;
@@ -212,8 +277,11 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
                 growing++;
             }
         }
-        graphics.drawString(this.font, Component.translatable("botanygardens.gui.growing", growing, GardenBlockEntity.GRID_SIZE),
-                GardenMenu.OUTPUT_LEFT, GardenMenu.OUTPUT_TOP + 3 * GardenMenu.SLOT + 6, t.muted, false);
+        final Component growingText = Component.translatable("botanygardens.gui.growing", growing, GardenBlockEntity.GRID_SIZE);
+        graphics.drawString(this.font, growingText, GardenMenu.OUTPUT_LEFT + GardenMenu.OUTPUT_COLUMNS * GardenMenu.SLOT - 1 - this.font.width(growingText),
+                GardenMenu.OUTPUT_TOP - 10, t.muted, false);
+        graphics.drawString(this.font, Component.translatable("botanygardens.gui.upgrades"),
+                GardenMenu.UPGRADE_COL_LEFT, GardenMenu.INV_LABEL_Y, t.muted, false);
 
         graphics.drawString(this.font, Component.translatable("botanygardens.gui.output"),
                 GardenMenu.OUTPUT_LEFT, GardenMenu.OUTPUT_TOP - 10, t.muted, false);
@@ -238,6 +306,25 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
 
     @Override
     protected void renderTooltip(@NotNull GuiGraphics graphics, int mouseX, int mouseY) {
+        if (this.isHoveringStatusWell(mouseX, mouseY)) {
+            final int used = this.usedOutputSlots();
+            final boolean full = used >= GardenBlockEntity.OUTPUT_SLOTS;
+            final int[] counts = new int[4];
+            for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
+                counts[this.cellState(i, full)]++;
+            }
+            final List<Component> lines = new ArrayList<>();
+            lines.add(Component.translatable("botanygardens.tooltip.status").withStyle(ChatFormatting.YELLOW));
+            lines.add(Component.translatable("botanygardens.tooltip.status.growing", counts[CELL_GROWING]).withStyle(ChatFormatting.GREEN));
+            lines.add(Component.translatable("botanygardens.tooltip.status.paused", counts[CELL_PAUSED]).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("botanygardens.tooltip.status.empty", counts[CELL_EMPTY]).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("botanygardens.tooltip.status.output", used, GardenBlockEntity.OUTPUT_SLOTS).withStyle(ChatFormatting.GRAY));
+            if (counts[CELL_BLOCKED] > 0) {
+                lines.add(Component.translatable("botanygardens.tooltip.status.full").withStyle(ChatFormatting.GOLD));
+            }
+            graphics.renderComponentTooltip(this.font, lines, mouseX, mouseY);
+            return;
+        }
         for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
             if (this.cellToggles.size() > i && this.cellToggles.get(i).isHovered()) {
                 final boolean enabled = this.isCellEnabled(i);

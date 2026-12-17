@@ -50,44 +50,42 @@ public class GardenMenu extends AbstractContainerMenu {
             ResourceLocation.fromNamespaceAndPath(BotanyGardens.MODID, "item/fortune_upgrade_empty")
     };
 
-    // Layout, shared with GardenScreen.
+    // Layout, shared with GardenScreen (gui px, panel-relative). Panel is 298 x 266 so it fits 270 gui px tall (1080p at GUI scale 4).
     public static final int SLOT = 18;
     public static final int CLUSTER_GAP = 6;
     public static final int GRID_LEFT = 8;
-    // Room for up to 3 stacked status lines under the title (energy, energy-usage-per-tick, and -
-    // Dimensional Garden Pot only - the bound frequency) before the pot grid starts.
-    public static final int GRID_TOP = 46;
-    public static final int OUTPUT_COLUMNS = 9;
-    // +1 slot-width per cluster for the enable/disable toggle button (not a real item slot).
+    // Under the title row (cog), the energy readout row and the full-width energy bar.
+    public static final int GRID_TOP = 42;
+    // +1 slot-width per cluster for the enable/disable toggle (a kit tick box, not a real item slot).
     public static final int CLUSTER_WIDTH = (GardenBlockEntity.CLUSTER_SLOTS + 1) * SLOT;
     public static final int TOGGLE_OFFSET = GardenBlockEntity.CLUSTER_SLOTS * SLOT;
     public static final int GRID_WIDTH = 3 * CLUSTER_WIDTH + 2 * CLUSTER_GAP;
-    // Extra +10 (vs. the old top-row layout) leaves room for the "Output" label, which is now a plain
-    // horizontal line above the bank instead of rotated in a side margin - needs clearance below the
-    // last pot row's progress bar so the two don't draw on top of each other.
-    public static final int OUTPUT_TOP = GRID_TOP + 3 * SLOT + 2 * CLUSTER_GAP + 20;
-    // Left-aligned under the pot grid (not centered) - frees up the whole right side of the panel for
-    // the vertical upgrade column instead of a symmetric, otherwise-empty margin on both sides.
-    public static final int OUTPUT_LEFT = GRID_LEFT;
-    // The 4 shared PowerPots upgrade slots, stacked vertically to the right of the output bank (one
-    // row each, stat text immediately beside it) - empty (and, per their mayPlace, unusable) when
-    // PowerPots isn't installed, but always present so the layout doesn't shift depending on what's
-    // loaded. Left where there's room: output is only 9 wide but the pot grid above it is wider, so
-    // this sits in that same span, to the right of the output bank.
-    public static final int UPGRADE_COL_LEFT = OUTPUT_LEFT + OUTPUT_COLUMNS * SLOT + 10;
-    public static final int UPGRADE_COL_TOP = OUTPUT_TOP;
-    public static final int UPGRADE_TEXT_LEFT = UPGRADE_COL_LEFT + SLOT + 4;
-    // The upgrade column (4 rows) is always a row taller than the output bank (3 rows) - everything
-    // below has to clear *that*, not the output bank, or the separator/label end up drawn through the
-    // 4th upgrade slot instead of below it.
-    public static final int UPGRADE_COL_BOTTOM = UPGRADE_COL_TOP + GardenBlockEntity.UPGRADE_SLOTS * SLOT;
-    public static final int SEPARATOR_Y = UPGRADE_COL_BOTTOM + 4;
-    public static final int INV_LABEL_Y = SEPARATOR_Y + 8;
-    public static final int INV_TOP = INV_LABEL_Y + 10;
     public static final int PANEL_WIDTH = GRID_WIDTH + GRID_LEFT * 2;
-    // The player's inventory is centred under the garden (vanilla-style) instead of hugging the left edge.
-    public static final int INV_LEFT = (PANEL_WIDTH - 9 * SLOT) / 2;
-    public static final int PANEL_HEIGHT = INV_TOP + 4 * SLOT + 14;
+
+    // Output bank: a full-width band, 15 slots across (15 + 12 = 27). The 3 cells left free on its second row hold the
+    // cell status well. +1 because a slot cell is drawn 1 px left of its slot origin: 14 px margin on both sides.
+    public static final int OUTPUT_COLUMNS = 15;
+    public static final int OUTPUT_ROWS = (GardenBlockEntity.OUTPUT_SLOTS + OUTPUT_COLUMNS - 1) / OUTPUT_COLUMNS;
+    public static final int OUTPUT_LEFT = (PANEL_WIDTH - OUTPUT_COLUMNS * SLOT) / 2 + 1;
+    // Room above for the "Output" label, clear of the last cluster row's progress bar.
+    public static final int OUTPUT_TOP = GRID_TOP + 3 * SLOT + 2 * CLUSTER_GAP + 20;
+    // Status well in the free cells of the output band's last row.
+    public static final int STATUS_WELL_LEFT = OUTPUT_LEFT + (GardenBlockEntity.OUTPUT_SLOTS % OUTPUT_COLUMNS) * SLOT + 2;
+    public static final int STATUS_WELL_TOP = OUTPUT_TOP + (OUTPUT_ROWS - 1) * SLOT;
+    public static final int STATUS_WELL_W = (OUTPUT_COLUMNS - GardenBlockEntity.OUTPUT_SLOTS % OUTPUT_COLUMNS) * SLOT - 4;
+    public static final int STATUS_WELL_H = SLOT - 2;
+
+    public static final int SEPARATOR_Y = OUTPUT_TOP + OUTPUT_ROWS * SLOT + 3;
+    public static final int INV_LABEL_Y = SEPARATOR_Y + 6;
+    public static final int INV_TOP = INV_LABEL_Y + 10;
+    public static final int INV_LEFT = GRID_LEFT;
+    public static final int HOTBAR_TOP = INV_TOP + 3 * SLOT + 4;
+    // The 4 shared upgrade slots sit beside the player's inventory (72 px tall vs. its 76), stat text to their right.
+    public static final int UPGRADE_DIVIDER_X = INV_LEFT + 9 * SLOT + 3;
+    public static final int UPGRADE_COL_LEFT = INV_LEFT + 9 * SLOT + 10;
+    public static final int UPGRADE_COL_TOP = INV_TOP;
+    public static final int UPGRADE_TEXT_LEFT = UPGRADE_COL_LEFT + SLOT + 4;
+    public static final int PANEL_HEIGHT = HOTBAR_TOP + SLOT + 7;
 
     private final Container container;
     private final Inventory playerInv;
@@ -143,14 +141,14 @@ public class GardenMenu extends AbstractContainerMenu {
         }
         this.inventoryStart = this.slots.size();
 
-        // 9 wide, centred - INV_LEFT.
+        // 9 wide, left-aligned with the garden - INV_LEFT.
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInv, col + row * 9 + 9, INV_LEFT + col * SLOT, INV_TOP + row * SLOT));
             }
         }
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInv, col, INV_LEFT + col * SLOT, INV_TOP + 3 * SLOT + 8));
+            this.addSlot(new Slot(playerInv, col, INV_LEFT + col * SLOT, HOTBAR_TOP));
         }
     }
 

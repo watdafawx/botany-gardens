@@ -97,3 +97,7 @@ Shift+click steps the scale. The screen implements `KitScaled`; `KitScale` (inst
 window's GUI scale while it is open. Kit pieces in use: `GuiKitTheme` (panel, divider, inset wells, contrast-checked text
 colours), `KitSprites.drawSlot` (slot cells), `KitCheckbox` (per-cell enable tick box), `KitIconButton` +
 `KitDisplayMenu`/`KitPopover`/`KitTrackSlider` (cog, popover, scale slider). Nothing in `client/kit` imports an optional mod.
+
+The panel is 298 x 266 gui px (fits 1080p at GUI scale 4): upgrades sit beside the left-aligned player inventory, the output bank is a
+15-wide band, and the free cells of its second row hold a status well (3x3 cell map + bank fill, FULL when the bank holds growth).
+Layout constants live in `GardenMenu`; the map is derived client-side from slots and synced progress, no extra networking.
