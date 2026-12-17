@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+- Bundle the animated `botanygardens.gif` mod icon in the JAR and point `logoFile` to it so launchers (such as Hopper) play the animated icon.
+
 ## 0.6.2
 
 - New mod icon matching the 3x3 planter tray Garden Pot model and textures (plus an animated icon showing both Garden Pot and Dimensional Garden Pot growth, harvest, and dimensional poof).
