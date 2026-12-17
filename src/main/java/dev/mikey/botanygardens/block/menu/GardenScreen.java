@@ -122,8 +122,6 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
             for (int s = 0; s < GardenBlockEntity.CLUSTER_SLOTS; s++) {
                 this.slot(graphics, x + s * GardenMenu.SLOT, y);
             }
-            // The pot-kind slot (first of the four) gets a gold keyline so it reads as "the pot goes here".
-            graphics.renderOutline(this.leftPos + x + 1, this.topPos + y + 1, 16, 16, this.potKindAccent());
             this.progressBar(graphics, x, y + GardenMenu.SLOT + 1, GardenBlockEntity.CLUSTER_SLOTS * GardenMenu.SLOT, this.menu.getCellProgress(i));
         }
 
@@ -159,11 +157,6 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
                 graphics.fill(bx, by, bx + filled, by + 5, t.accentGold);
             }
         }
-    }
-
-    /** Gold keyline for the pot-kind slots, translucent so it follows the slot's own shading in both themes. */
-    private int potKindAccent() {
-        return this.theme.dark ? 0xA0FFC94D : 0xB0B07A1C;
     }
 
     private void slot(GuiGraphics graphics, int x, int y) {

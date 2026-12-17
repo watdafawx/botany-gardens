@@ -228,6 +228,7 @@ public final class SelfTest {
                 .run(() -> Minecraft.getInstance().setScreen(null)));
 
         out.add(guiKit());
+        out.add(blockLook());
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -403,6 +404,83 @@ public final class SelfTest {
                     return mc.getWindow().getGuiScale() == mc.getWindow().calculateScale(mc.options.guiScale().get(), mc.isEnforceUnicode())
                             ? List.of() : List.of("window scale " + mc.getWindow().getGuiScale() + " after closing");
                 });
+    }
+
+
+    // ---------------------------------------------------------------------------------------------
+    // Block / item look: the placed Garden Pot in daylight from two angles, and the items in the inventory screen
+    // ---------------------------------------------------------------------------------------------
+
+    private static Seq blockLook() {
+        return new Seq("block-look")
+                .onServerRun(p -> {
+                    ServerLevel level = p.serverLevel();
+                    level.setDayTime(6000);
+                    // The look test uses its own pots so the earlier scenarios' state does not matter.
+                    BlockPos base = p.blockPosition().offset(0, 0, 8);
+                    gardenPos = base;
+                    level.setBlockAndUpdate(base, ModBlocks.GARDEN.get().defaultBlockState());
+                    GardenBlockEntity g = garden(p);
+                    final Item pot = item("botanypots:terracotta_botany_pot");
+                    for (int i = 0; i < GardenBlockEntity.GRID_SIZE; i++) {
+                        fill(g.getCell(i), pot, new ItemStack(Items.DIRT), new ItemStack(i % 2 == 0 ? Items.ALLIUM : Items.POPPY));
+                    }
+                    g.setChanged();
+                    if (dimPos != null) level.removeBlock(dimPos, false);
+                    if (dimGardenAvailable()) {
+                        dimPos = base.offset(3, 0, 0);
+                        level.setBlockAndUpdate(dimPos, dimGardenState());
+                    }
+                    p.getInventory().clearContent();
+                    p.getInventory().setItem(9, new ItemStack(ModItems.GARDEN.get()));
+                    p.getInventory().setItem(10, dimGardenItem());
+                    p.getInventory().setItem(11, new ItemStack(ModItems.SPEED_UPGRADE.get()));
+                    p.getInventory().setItem(12, new ItemStack(ModItems.OUTPUT_UPGRADE.get()));
+                    p.getInventory().setItem(13, new ItemStack(ModItems.ENERGY_UPGRADE.get()));
+                    p.getInventory().setItem(14, new ItemStack(ModItems.FORTUNE_UPGRADE.get()));
+                    p.getInventory().setItem(0, new ItemStack(ModItems.GARDEN.get()));
+                })
+                .waitTicks(60) // let the chunk and the block entity renderer settle
+                .run(() -> lookFrom(-1.3, 0, 0.5, -90f, 30f, true))
+                .waitTicks(40)
+                .check("look-side", () -> List.of())
+                .run(() -> lookFrom(-0.9, 0, -0.9, -45f, 33f, true))
+                .waitTicks(40)
+                .check("look-diagonal", () -> List.of())
+                .run(() -> lookFrom(-1.3 + (dimPos != null ? 3 : 0), 0, 0.5, -90f, 30f, true))
+                .waitTicks(40)
+                .check("look-dimensional", () -> List.of())
+                .run(() -> Minecraft.getInstance().options.hideGui = false)
+                .onServerRun(p -> p.openMenu(garden(p))) // its inventory grid shows the items at GUI scale
+                .waitTicks(30)
+                .check("look-inventory-items", () -> List.of())
+                .run(() -> Minecraft.getInstance().setScreen(null));
+    }
+
+    private static BlockPos dimPos;
+
+    private static boolean dimGardenAvailable() {
+        return dev.mikey.botanygardens.BotanyGardens.isDimStorageLoaded()
+                && dev.mikey.botanygardens.compat.dimstorage.DimStorageCompat.DIM_GARDEN != null;
+    }
+
+    private static net.minecraft.world.level.block.state.BlockState dimGardenState() {
+        return dev.mikey.botanygardens.compat.dimstorage.DimStorageCompat.DIM_GARDEN.get().defaultBlockState();
+    }
+
+    private static ItemStack dimGardenItem() {
+        return dimGardenAvailable() ? new ItemStack(dev.mikey.botanygardens.compat.dimstorage.DimStorageCompat.DIM_GARDEN_ITEM.get()) : ItemStack.EMPTY;
+    }
+
+    /** Puts the player at an offset from the pot and looks at its top; GUI hidden so the screenshot is just the world. */
+    private static void lookFrom(double dx, double dy, double dz, float yaw, float pitch, boolean hideGui) {
+        Minecraft.getInstance().options.hideGui = hideGui;
+        Minecraft.getInstance().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        double bx = gardenPos.getX(), by = gardenPos.getY(), bz = gardenPos.getZ();
+        onServer(p -> {
+            p.connection.teleport(bx + dx, by, bz + dz, yaw, pitch);
+            return null;
+        });
     }
 
     private static void fill(GardenCell c, Item pot, ItemStack soil, ItemStack seed) {

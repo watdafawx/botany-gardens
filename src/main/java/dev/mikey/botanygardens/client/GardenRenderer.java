@@ -36,11 +36,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public class GardenRenderer implements BlockEntityRenderer<GardenBlockEntity> {
 
-    // Matches the real pot's inner-cavity width (BotanyPotBlock.SHAPE's "inner" box is 3..13 of 16 -
-    // i.e. 0.625 wide) so a 3x3 cluster of small crops sits exactly where one normal crop would.
+    // The tray model (models/block/garden.json) has a 10x10 cavity at 3..13 of 16 split into nine 3x3 px wells
+    // (dividers at 6..6.5 and 9.5..10), so the cluster is 0.625 wide and each mini pot is centred in its well:
+    // well centres sit at 4.5, 8.0 and 11.5 px.
     private static final double CLUSTER_WIDTH = 0.625;
-    private static final double CLUSTER_ORIGIN = 0.5 - CLUSTER_WIDTH / 2.0;
     private static final float CLUSTER_SCALE = (float) (CLUSTER_WIDTH / 3.0);
+    // The wells' loam floor is at y = 3 px, so the mini pots (and their crops) start there instead of y = 0.
+    private static final double WELL_FLOOR_Y = 3.0 / 16.0;
+
+    private static double wellOrigin(int column) {
+        return (4.5 + 3.5 * column) / 16.0 - CLUSTER_SCALE * 0.5;
+    }
 
     private final BlockEntityRendererProvider.Context renderContext;
 
@@ -73,7 +79,7 @@ public class GardenRenderer implements BlockEntityRenderer<GardenBlockEntity> {
             final float cropScale = 0.40f + Mth.clamp(0.60f * progress, 0f, 0.60f);
 
             pose.pushPose();
-            pose.translate(CLUSTER_ORIGIN + CLUSTER_SCALE * (i % 3), 0, CLUSTER_ORIGIN + CLUSTER_SCALE * (i / 3));
+            pose.translate(wellOrigin(i % 3), WELL_FLOOR_Y, wellOrigin(i / 3));
             pose.scale(CLUSTER_SCALE, CLUSTER_SCALE, CLUSTER_SCALE);
 
             // The actual pot-kind block the player inserted, shrunk down as its own mini model - not

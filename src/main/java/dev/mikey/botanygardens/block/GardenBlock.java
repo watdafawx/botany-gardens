@@ -3,7 +3,6 @@ package dev.mikey.botanygardens.block;
 import com.mojang.serialization.MapCodec;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
 import dev.mikey.botanygardens.init.ModBlockEntities;
-import net.darkhax.botanypots.common.impl.block.BotanyPotBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
@@ -25,24 +24,26 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A single normal-looking pot (same shape/model template as a real {@code BotanyPotBlock}) that
- * secretly houses a 3x3 grid of {@link dev.mikey.botanygardens.block.entity.GardenCell}s - the
- * renderer clusters every growing cell's crop together near the pot's center instead of spreading
- * them across the block, so from outside it just reads as "one pot growing more than one plant."
+ * A shallow planter tray with a 3x3 grid of wells that houses nine {@link dev.mikey.botanygardens.block.entity.GardenCell}s -
+ * the renderer draws every cell's mini pot and crop in its own well (see {@code GardenRenderer}), so it reads as
+ * "nine little pots in one block."
  * There's no per-block {@code PotType} or growth/yield modifier here (unlike a real pot block)
  * because those now live per cell, resolved off whatever pot-kind item is sitting in that cell - see
  * {@link GardenHelpers}.
  */
 public class GardenBlock extends BaseEntityBlock implements SimpleWaterloggedBlock {
 
-    // Same 2..14/0..8/2..14 box as a real pot - reused directly so this looks and collides exactly
-    // like one.
-    public static final VoxelShape SHAPE = BotanyPotBlock.SHAPE;
+    // Matches models/block/garden.json: a 1px recessed plinth under a 14x4x14 planter tray (5/16 tall).
+    // Dividers and wells inside the tray are part of the tray box so selection stays one solid outline.
+    public static final VoxelShape SHAPE = Shapes.or(
+            Block.box(2, 0, 2, 14, 1, 14),
+            Block.box(1, 1, 1, 15, 5, 15));
 
     public GardenBlock(BlockBehaviour.Properties properties) {
         super(properties);
