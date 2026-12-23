@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Bundles [Fox UI 1.4.0](https://github.com/watdafawx/Fox-UI/releases/tag/v1.4.0). Your theme and GUI scale carry over.
 - New Frosted Glass switch in the Display popover: see-through panels in light or dark, with the world blurred behind the Garden Pot screen.
