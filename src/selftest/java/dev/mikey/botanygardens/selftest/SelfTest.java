@@ -1,16 +1,14 @@
 package dev.mikey.botanygardens.selftest;
 
-import dev.mikey.botanygardens.client.kit.KitPreferences;
+import dev.mikey.botanygardens.client.kit.GardenKit;
 import com.mojang.logging.LogUtils;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
 import dev.mikey.botanygardens.block.entity.GardenCell;
 import dev.mikey.botanygardens.block.menu.CellProgressData;
 import dev.mikey.botanygardens.block.menu.GardenScreen;
 import io.github.watdafawx.foxui.GuiKitTheme;
-import dev.mikey.botanygardens.client.kit.KitPopovers;
-import dev.mikey.botanygardens.client.kit.KitScale;
-import dev.mikey.botanygardens.client.kit.KitScalePrefs;
-import dev.mikey.botanygardens.client.kit.ThemeMode;
+import io.github.watdafawx.foxui.KitBackdrop;
+import io.github.watdafawx.foxui.KitScale;
 import dev.mikey.botanygardens.init.ModBlocks;
 import dev.mikey.botanygardens.init.ModItems;
 import net.darkhax.botanypots.common.impl.block.entity.BotanyPotBlockEntity;
@@ -119,6 +117,7 @@ public final class SelfTest {
         final Item pot = item("botanypots:terracotta_botany_pot");
         out.add(new Seq("setup")
                 .run(SelfTest::ensure1080)
+                .run(SelfTest::writeOldSettings)
                 .onServerRun(p -> {
                     ServerLevel level = p.serverLevel();
                     p.getInventory().clearContent();
@@ -195,6 +194,13 @@ public final class SelfTest {
                 .waitUntil(() -> Minecraft.getInstance().screen instanceof GardenScreen, 100, "garden screen never opened")
                 .waitTicks(SETTLE)
                 .check("gui-open", () -> List.of())
+                .check("settings-from-1.0.0-still-read", () -> {
+                    List<String> f = new ArrayList<>();
+                    expect(f, gs().devTheme().dark, "old theme=DARK not applied");
+                    expect(f, !gs().devTheme().glass, "glass on without a glass key");
+                    expect(f, Minecraft.getInstance().getWindow().getGuiScale() == 2.0, "old garden_pot=2 not applied, window scale " + Minecraft.getInstance().getWindow().getGuiScale());
+                    return f;
+                })
                 .run(() -> {
                     // Shift-click an Everything seed from the player inventory: must be accepted into a seed column.
                     if (!ME) return;
@@ -231,6 +237,8 @@ public final class SelfTest {
 
         out.add(guiKit());
         out.add(blockLook());
+        out.add(popoverInContainer());
+        out.add(glass());
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -243,7 +251,7 @@ public final class SelfTest {
 
     /** A real press and release at the widget's centre, routed like mouse input (popover first, then the screen). */
     private static void clickWidget(AbstractWidget w) {
-        KitPopovers.click(Minecraft.getInstance().screen, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+        GardenKit.POPOVERS.click(Minecraft.getInstance().screen, w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
     }
 
     private static void expect(List<String> f, boolean ok, String msg) {
@@ -316,8 +324,8 @@ public final class SelfTest {
                     // cannot fit 270 gui px; the cog's Auto step exists for that, and is asserted below).
                     mc.options.guiScale().set(3);
                     mc.resizeDisplay();
-                    KitPreferences.saveMode(ThemeMode.LIGHT);
-                    KitScalePrefs.set("garden_pot", 0);
+                    GardenKit.PREFS.saveThemeMode(GuiKitTheme.Mode.LIGHT);
+                    GardenKit.PREFS.saveScale("garden_pot", 0);
                 })
                 .waitTicks(20)
                 .onServerRun(p -> {
@@ -366,7 +374,7 @@ public final class SelfTest {
                 .waitTicks(8)
                 .check("kit-light-popover", () -> {
                     List<String> f = new ArrayList<>();
-                    expect(f, KitPopovers.open(gs()) != null, "cog click did not open the popover");
+                    expect(f, GardenKit.POPOVERS.open(gs()) != null, "cog click did not open the popover");
                     expect(f, gs().devDisplay().devThemeButtons().size() == 2, "theme buttons " + gs().devDisplay().devThemeButtons().size());
                     expect(f, gs().devDisplay().devScaleLabel().equals("Game"), "scale label " + gs().devDisplay().devScaleLabel() + " (default must be Game)");
                     return f;
@@ -376,27 +384,27 @@ public final class SelfTest {
                 .waitTicks(8)
                 .check("kit-dark-popover", () -> {
                     List<String> f = themeChecks(true);
-                    expect(f, KitPopovers.open(gs()) != null, "popover closed after picking a theme");
-                    expect(f, KitPreferences.savedMode() == ThemeMode.DARK, "dark was not saved");
+                    expect(f, GardenKit.POPOVERS.open(gs()) != null, "popover closed after picking a theme");
+                    expect(f, GardenKit.PREFS.themeMode() == GuiKitTheme.Mode.DARK, "dark was not saved");
                     return f;
                 })
-                .run(() -> KitPopovers.keyPressed(gs(), org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0))
+                .run(() -> GardenKit.POPOVERS.keyPressed(gs(), org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0))
                 .waitTicks(8)
                 .check("kit-dark", () -> {
                     List<String> f = themeChecks(true);
-                    expect(f, KitPopovers.open(gs()) == null, "Esc did not close the popover");
+                    expect(f, GardenKit.POPOVERS.open(gs()) == null, "Esc did not close the popover");
                     expect(f, gs() != null, "Esc closed the whole screen instead of just the popover");
                     return f;
                 })
                 // Ctrl+click on the cog flips light/dark at once
-                .run(() -> gs().devDisplay().devPress(true, false))
+                .run(() -> gs().devDisplay().press(true, false))
                 .waitTicks(6)
                 .check("kit-ctrl-click-to-light", () -> themeChecks(false))
-                .run(() -> gs().devDisplay().devPress(true, false))
+                .run(() -> gs().devDisplay().press(true, false))
                 .waitTicks(6)
                 .check("kit-ctrl-click-back-to-dark", () -> themeChecks(true))
                 // --- scale: open the popover, commit a step (what releasing the slider does); the screen rebuilds and the popover reopens
-                .run(() -> gs().devDisplay().devPress(false, false))
+                .run(() -> gs().devDisplay().press(false, false))
                 .waitTicks(6)
                 .run(() -> gs().devDisplay().devSetScaleStep(3)) // 0 Game, 1 Auto, 2 = 1x, 3 = 2x
                 .waitTicks(12)
@@ -404,13 +412,13 @@ public final class SelfTest {
                     List<String> f = layoutFits("2x");
                     f.addAll(widgetsInBounds("2x"));
                     expect(f, Minecraft.getInstance().getWindow().getGuiScale() == 2.0, "window scale " + Minecraft.getInstance().getWindow().getGuiScale() + ", wanted 2");
-                    expect(f, KitScalePrefs.get("garden_pot") == 2, "saved scale " + KitScalePrefs.get("garden_pot"));
-                    expect(f, KitPopovers.open(gs()) != null, "popover did not reopen on the rebuilt screen");
+                    expect(f, GardenKit.PREFS.scale("garden_pot") == 2, "saved scale " + GardenKit.PREFS.scale("garden_pot"));
+                    expect(f, GardenKit.POPOVERS.open(gs()) != null, "popover did not reopen on the rebuilt screen");
                     expect(f, gs().devDisplay().devScaleLabel().equals("2x"), "slider label " + gs().devDisplay().devScaleLabel());
                     return f;
                 })
                 // Shift+click steps to the next scale (3x)
-                .run(() -> gs().devDisplay().devPress(false, true))
+                .run(() -> gs().devDisplay().press(false, true))
                 .waitTicks(12)
                 .check("kit-scale-shift-click", () -> {
                     List<String> f = new ArrayList<>();
@@ -424,7 +432,7 @@ public final class SelfTest {
                     f.addAll(widgetsInBounds("auto"));
                     var w = Minecraft.getInstance().getWindow();
                     expect(f, w.getGuiScale() == KitScale.autoScale(w.getWidth(), w.getHeight(), 340, 270), "auto scale " + w.getGuiScale());
-                    expect(f, KitScalePrefs.get("garden_pot") == KitScale.AUTO, "saved scale " + KitScalePrefs.get("garden_pot"));
+                    expect(f, GardenKit.PREFS.scale("garden_pot") == KitScale.AUTO, "saved scale " + GardenKit.PREFS.scale("garden_pot"));
                     return f;
                 })
                 .run(() -> gs().devDisplay().devSetScaleStep(0)) // back to Game
@@ -434,7 +442,7 @@ public final class SelfTest {
                     Minecraft mc = Minecraft.getInstance();
                     expect(f, mc.getWindow().getGuiScale() == mc.getWindow().calculateScale(mc.options.guiScale().get(), mc.isEnforceUnicode()),
                             "window scale " + mc.getWindow().getGuiScale() + " is not the game's");
-                    expect(f, KitScalePrefs.get("garden_pot") == 0, "saved scale " + KitScalePrefs.get("garden_pot"));
+                    expect(f, GardenKit.PREFS.scale("garden_pot") == 0, "saved scale " + GardenKit.PREFS.scale("garden_pot"));
                     log("    game scale " + mc.getWindow().getGuiScale() + ", fit check: " + layoutFits("game scale"));
                     return f;
                 })
@@ -565,6 +573,184 @@ public final class SelfTest {
             }
         }
         return false;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Fox UI wiring: popover outside clicks over a container, Frosted Glass, what survives closing the screen
+    // ---------------------------------------------------------------------------------------------
+
+    private static void writeOldSettings() {
+        try {
+            Path f = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("botanygardens-client-gui.properties");
+            Files.writeString(f, "#Botany Gardens client GUI\ntheme=DARK\ngarden_pot=2\n");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * A left click at a gui position through {@code MouseHandler}, as the real mouse goes: NeoForge's screen events fire, so
+     * the mod's popover hooks are what is tested. The OS cursor is not touched.
+     */
+    private static void mouse(double x, double y) {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            var handler = net.minecraft.client.MouseHandler.class;
+            var xpos = handler.getDeclaredField("xpos");
+            var ypos = handler.getDeclaredField("ypos");
+            var press = handler.getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
+            xpos.setAccessible(true);
+            ypos.setAccessible(true);
+            press.setAccessible(true);
+            xpos.setDouble(mc.mouseHandler, x * mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth());
+            ypos.setDouble(mc.mouseHandler, y * mc.getWindow().getScreenHeight() / mc.getWindow().getGuiScaledHeight());
+            press.invoke(mc.mouseHandler, mc.getWindow().getWindow(), 0, org.lwjgl.glfw.GLFW.GLFW_PRESS, 0);
+            press.invoke(mc.mouseHandler, mc.getWindow().getWindow(), 0, org.lwjgl.glfw.GLFW.GLFW_RELEASE, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void mouseOn(AbstractWidget w) {
+        mouse(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0);
+    }
+
+    /** The player-inventory slot with this container index, on the open garden screen. */
+    private static Slot playerSlot(int index) {
+        var player = Minecraft.getInstance().player;
+        return player.containerMenu.slots.stream()
+                .filter(sl -> sl.container == player.getInventory() && sl.getContainerSlot() == index).findFirst().orElseThrow();
+    }
+
+    private static void mouseOnSlot(int index) {
+        Slot sl = playerSlot(index);
+        mouse(gs().devLeft() + sl.x + 8, gs().devTop() + sl.y + 8);
+    }
+
+    private static List<String> carrying(int count, String when) {
+        List<String> f = new ArrayList<>();
+        ItemStack client = Minecraft.getInstance().player.containerMenu.getCarried();
+        int server = onServer(p -> p.containerMenu.getCarried().getCount());
+        expect(f, client.getCount() == count && server == count, when + ": carried client " + client + " server " + server + ", wanted " + count);
+        return f;
+    }
+
+    private static Seq openGarden(Seq seq) {
+        return seq.onServerRun(p -> p.openMenu(garden(p)))
+                .waitUntil(() -> gs() != null, 100, "garden screen never opened")
+                .waitTicks(20);
+    }
+
+    private static Seq closeScreen(Seq seq) {
+        return seq.run(() -> Minecraft.getInstance().player.closeContainer()).waitTicks(10);
+    }
+
+    private static Seq popoverInContainer() {
+        Seq seq = new Seq("popover-in-container")
+                .run(() -> GardenKit.PREFS.saveThemeMode(GuiKitTheme.Mode.LIGHT))
+                .onServerRun(p -> {
+                    p.getInventory().clearContent();
+                    p.getInventory().setItem(9, new ItemStack(Items.STICK, 7));
+                });
+        openGarden(seq)
+                .run(() -> mouseOnSlot(9)).waitTicks(10)
+                .check("popover-picked-up-stack", () -> carrying(7, "pick up"))
+                .run(() -> mouseOn(gs().devDisplay().devTrigger())).waitTicks(8)
+                .check("popover-cog-real-click", () -> {
+                    List<String> f = carrying(7, "cog click");
+                    expect(f, GardenKit.POPOVERS.open(gs()) != null, "popover did not open");
+                    expect(f, GardenKit.POPOVERS.menu(gs()) == gs().devDisplay(), "menu not registered");
+                    return f;
+                })
+                // outside the popover and outside the panel: without the popover this would throw the stack away
+                .run(() -> mouse(12, 12)).waitTicks(10)
+                .check("popover-outside-click-off-panel", () -> {
+                    List<String> f = carrying(7, "off-panel click");
+                    expect(f, GardenKit.POPOVERS.open(gs()) == null, "popover stayed open");
+                    return f;
+                })
+                .run(() -> mouseOn(gs().devDisplay().devTrigger())).waitTicks(8)
+                .run(() -> mouseOnSlot(10)).waitTicks(10)
+                .check("popover-outside-click-on-slot", () -> {
+                    List<String> f = carrying(7, "click on a slot");
+                    expect(f, GardenKit.POPOVERS.open(gs()) == null, "popover stayed open");
+                    expect(f, !playerSlot(10).hasItem(), "the click reached the slot under the popover's screen");
+                    return f;
+                })
+                // control: with the popover closed the same clicks do reach the container
+                .run(() -> mouseOnSlot(10)).waitTicks(10)
+                .check("popover-closed-slot-click-places", () -> {
+                    List<String> f = carrying(0, "place");
+                    expect(f, playerSlot(10).getItem().getCount() == 7, "slot 10 " + playerSlot(10).getItem());
+                    return f;
+                });
+        return closeScreen(seq);
+    }
+
+    private static List<String> glassChecks(boolean glass, boolean dark) {
+        List<String> f = new ArrayList<>();
+        GuiKitTheme t = gs().devTheme();
+        expect(f, t.glass == glass, "theme glass=" + t.glass + ", wanted " + glass);
+        expect(f, t.dark == dark, "theme dark=" + t.dark + ", wanted " + dark);
+        expect(f, GardenKit.PREFS.glass() == glass, "saved glass=" + GardenKit.PREFS.glass());
+        expect(f, KitBackdrop.isBlurred() == glass, "backdrop blurred=" + KitBackdrop.isBlurred() + ", wanted " + glass);
+        return f;
+    }
+
+    private static Seq glass() {
+        Seq seq = new Seq("glass-and-persistence")
+                .onServerRun(p -> p.serverLevel().setDayTime(6000))
+                .run(() -> lookFrom(-1.3, 0, 0.5, -90f, 30f, false))
+                .waitTicks(20);
+        openGarden(seq)
+                .check("glass-off-by-default", () -> glassChecks(false, false))
+                .run(() -> mouseOn(gs().devDisplay().devTrigger())).waitTicks(8)
+                .run(() -> mouseOn(gs().devDisplay().devGlass())).waitTicks(10)
+                .check("glass-switch-on-popover-open", () -> {
+                    List<String> f = glassChecks(true, false);
+                    expect(f, GardenKit.POPOVERS.open(gs()) != null, "popover closed by the glass switch");
+                    return f;
+                })
+                .run(() -> mouse(12, 12)).waitTicks(10)
+                .check("glass-light", () -> glassChecks(true, false))
+                .run(() -> gs().devDisplay().press(true, false)).waitTicks(10)
+                .check("glass-dark", () -> glassChecks(true, true))
+                .run(() -> gs().devDisplay().press(false, false)).waitTicks(6)
+                .run(() -> gs().devDisplay().devSetScaleStep(3)).waitTicks(12)
+                .check("glass-dark-2x-popover-reopened", () -> {
+                    List<String> f = glassChecks(true, true);
+                    expect(f, GardenKit.POPOVERS.open(gs()) != null, "popover did not reopen after the scale change");
+                    return f;
+                });
+        closeScreen(seq)
+                .check("closing-restores-game-scale", () -> {
+                    var w = Minecraft.getInstance().getWindow();
+                    return w.getGuiScale() == 3.0 ? List.of() : List.of("window scale " + w.getGuiScale());
+                });
+        openGarden(seq)
+                .check("reopen-keeps-theme-glass-scale", () -> {
+                    List<String> f = glassChecks(true, true);
+                    expect(f, Minecraft.getInstance().getWindow().getGuiScale() == 2.0, "window scale " + Minecraft.getInstance().getWindow().getGuiScale());
+                    expect(f, GardenKit.POPOVERS.open(gs()) == null, "popover opened by itself on reopen");
+                    return f;
+                })
+                .run(() -> gs().devDisplay().press(false, false)).waitTicks(6)
+                .run(() -> mouseOn(gs().devDisplay().devGlass())).waitTicks(10)
+                .check("glass-switch-off", () -> glassChecks(false, true))
+                .run(() -> gs().devDisplay().devSetScaleStep(0)).waitTicks(12);
+        closeScreen(seq);
+        if (dimGardenAvailable()) {
+            seq.onServerRun(p -> p.openMenu((net.minecraft.world.MenuProvider) p.serverLevel().getBlockEntity(dimPos)))
+                    .waitUntil(() -> gs() != null, 100, "dimensional garden screen never opened")
+                    .waitTicks(20)
+                    .check("dimensional-screen", () -> widgetsInBounds("dimensional"))
+                    .run(() -> mouseOn(gs().devDisplay().devTrigger())).waitTicks(8)
+                    .check("dimensional-screen-popover", () -> GardenKit.POPOVERS.open(gs()) != null ? List.of() : List.of("popover did not open"));
+            closeScreen(seq);
+        } else {
+            seq.run(() -> log("SKIP dimensional-screen (DimStorage absent)"));
+        }
+        return seq;
     }
 
     // ---------------------------------------------------------------------------------------------

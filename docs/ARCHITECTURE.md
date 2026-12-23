@@ -89,14 +89,19 @@ test go in `run-selftest/mods` (gitignored). Run on rig, never on FOX:
 
 ## GUI kit (Garden Pot screen)
 
-`GardenScreen` is drawn entirely with the bundled Fox UI library with local preferences and screen hooks in
-`client/kit` (no AE2 compile dependency; AE2's textures are used when AE2 is installed, otherwise the kit's own light/dark
-skin). Theme (light/dark) and the per-screen GUI scale live in `config/botanygardens-client-gui.properties` and are
-changed from the cog in the panel's top-right corner: click opens the Display popover, Ctrl+click flips light/dark,
-Shift+click steps the scale. The screen implements `KitScaled`; `KitScale` (installed from `ClientSetup`) swaps the
-window's GUI scale while it is open. Kit pieces in use: `GuiKitTheme` (panel, divider, inset wells, contrast-checked text
-colours), `KitSprites.drawSlot` (slot cells), `KitCheckbox` (per-cell enable tick box), `KitIconButton` +
-`KitDisplayMenu`/`KitPopover`/`KitTrackSlider` (cog, popover, scale slider). Nothing in `client/kit` imports an optional mod.
+`GardenScreen` is drawn entirely with the bundled Fox UI library (no AE2 compile dependency; AE2's textures are used when
+AE2 is installed, otherwise the kit's own light/dark skin). The display cog, popover and per-screen GUI scale are Fox UI's
+too; `client/kit/GardenKit` is the mod's only code for them: it names the storage and routes NeoForge's events in
+(installed from `ClientSetup`). Theme, Frosted Glass and the per-screen scale live in
+`config/botanygardens-client-gui.properties` (`theme`, `glass`, `garden_pot`) and are changed from the cog in the panel's
+top-right corner: click opens the Display popover, Ctrl+click flips light/dark, Shift+click steps the scale.
+
+Frosted Glass needs two things from the mod: `GardenScreen.renderBackground` draws `GardenKit.glassBackdrop` in place of
+the game's dark backdrop, and `META-INF/accesstransformer.cfg` opens `GameRenderer.blurEffect` for it. Surfaces must use
+the theme's `*Fill` colours (e.g. `wellFill`) or they stay opaque.
+
+Fox UI versions are pinned in `gradle/fox-ui` (published files, unchanged). A newer Fox UI bundled by another mod replaces
+ours at runtime, so never rely on anything outside its public API.
 
 The panel is 298 x 266 gui px (fits 1080p at GUI scale 4): upgrades sit beside the left-aligned player inventory, the output bank is a
 15-wide band, and the free cells of its second row hold a status well (3x3 cell map + bank fill, FULL when the bank holds growth).

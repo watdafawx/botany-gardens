@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Bundles [Fox UI 1.4.0](https://github.com/watdafawx/Fox-UI/releases/tag/v1.4.0). Your theme and GUI scale carry over.
+- New Frosted Glass switch in the Display popover: see-through panels in light or dark, with the world blurred behind the Garden Pot screen.
+- The popover uses Fox UI's shared look, without a drop shadow. Clicking outside it only closes it; a stack on the cursor is no longer at risk from that click's release.
+
 ## 0.6.3
 
 - Bundle the animated `botanygardens.gif` mod icon in the JAR and point `logoFile` to it so launchers (such as Hopper) play the animated icon.

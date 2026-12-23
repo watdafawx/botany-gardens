@@ -2,7 +2,7 @@ package dev.mikey.botanygardens.client;
 
 import dev.mikey.botanygardens.BotanyGardens;
 import dev.mikey.botanygardens.block.menu.GardenScreen;
-import dev.mikey.botanygardens.client.kit.KitScale;
+import dev.mikey.botanygardens.client.kit.GardenKit;
 import dev.mikey.botanygardens.compat.dimstorage.DimStorageCompat;
 import dev.mikey.botanygardens.init.ModBlockEntities;
 import dev.mikey.botanygardens.init.ModMenus;
@@ -18,8 +18,8 @@ public class ClientSetup {
 
     @SubscribeEvent
     static void onClientSetup(FMLClientSetupEvent event) {
-        // Per-screen GUI scale swap + popover event routing for the kit screens (see client.kit).
-        KitScale.init();
+        // Per-screen GUI scale, popover and Frosted Glass event routing for the kit screens (see client.kit).
+        GardenKit.init();
     }
 
     @SubscribeEvent

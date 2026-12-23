@@ -1,15 +1,14 @@
 package dev.mikey.botanygardens.block.menu;
 
-import dev.mikey.botanygardens.client.kit.KitPreferences;
+import dev.mikey.botanygardens.client.kit.GardenKit;
 import dev.mikey.botanygardens.BotanyGardens;
 import dev.mikey.botanygardens.block.entity.GardenBlockEntity;
 import io.github.watdafawx.foxui.GuiKitTheme;
 import io.github.watdafawx.foxui.KitCheckbox;
-import dev.mikey.botanygardens.client.kit.KitDisplayMenu;
-import dev.mikey.botanygardens.client.kit.KitScaleBinding;
-import dev.mikey.botanygardens.client.kit.KitScaled;
+import io.github.watdafawx.foxui.KitDisplayMenu;
+import io.github.watdafawx.foxui.KitScaleBinding;
+import io.github.watdafawx.foxui.KitScaled;
 import io.github.watdafawx.foxui.KitSprites;
-import dev.mikey.botanygardens.client.kit.ThemeMode;
 import dev.mikey.botanygardens.compat.dimstorage.DimGardenBlockEntity;
 import dev.mikey.botanygardens.upgrade.GardenUpgradeSupport;
 import net.minecraft.ChatFormatting;
@@ -37,7 +36,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     /** Auto picks the largest scale that leaves the panel this many GUI pixels (panel plus margin). */
     private static final int FIT_W = 340;
     private static final int FIT_H = 270;
-    private static final KitScaleBinding SCALE = KitScaleBinding.forScreen("garden_pot", FIT_W, FIT_H);
+    private static final KitScaleBinding SCALE = KitScaleBinding.forScreen(GardenKit.PREFS, "garden_pot", FIT_W, FIT_H);
 
     private static final int BAR_HEIGHT = 3;
     /** Readout row (FE left, FE/t right) and the full-width energy bar below it; the cog sits in the title row above. */
@@ -45,7 +44,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     private static final int ENERGY_BAR_Y = 32;
     private static final String[] UPGRADE_NAMES = {"Speed", "Output", "Energy", "Fortune"};
 
-    private GuiKitTheme theme = KitPreferences.load();
+    private GuiKitTheme theme = GardenKit.PREFS.loadTheme();
     private KitDisplayMenu display;
     private final List<KitCheckbox> cellToggles = new ArrayList<>();
 
@@ -66,7 +65,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     @Override
     protected void init() {
         super.init();
-        this.theme = KitPreferences.load();
+        this.theme = GardenKit.PREFS.loadTheme();
 
         // One tick box per cell, on the 18x18 cell to the right of that cluster's 4 slots (replaces the hand-drawn
         // green check / red X square). The state is mirrored from the synced progress data every frame (see render).
@@ -79,13 +78,13 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
             this.cellToggles.add(this.addRenderableWidget(box));
         }
 
-        this.display = new KitDisplayMenu(this, () -> this.theme, this::setThemeMode, SCALE);
+        this.display = new KitDisplayMenu(GardenKit.POPOVERS, GardenKit.PREFS, this, () -> this.theme, this::setThemeMode, SCALE);
         this.addRenderableWidget(this.display.trigger(this.leftPos + this.imageWidth - GardenMenu.GRID_LEFT - 16, this.topPos + 4));
     }
 
-    private void setThemeMode(ThemeMode mode) {
-        KitPreferences.saveMode(mode);
-        this.theme = KitPreferences.load(mode);
+    private void setThemeMode(GuiKitTheme.Mode mode) {
+        GardenKit.PREFS.saveThemeMode(mode);
+        this.theme = GardenKit.PREFS.loadTheme();
     }
 
     private int cellX(int index) {
@@ -114,6 +113,17 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
         }
         super.render(graphics, mouseX, mouseY, partialTick);
         this.renderTooltip(graphics, mouseX, mouseY);
+    }
+
+    /** Frosted Glass swaps the game's dark backdrop for the blurred world. */
+    @Override
+    public void renderBackground(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (!this.theme.glass) {
+            super.renderBackground(graphics, mouseX, mouseY, partialTick);
+            return;
+        }
+        GardenKit.glassBackdrop(graphics, this.theme, this.width, this.height, partialTick);
+        this.renderBg(graphics, partialTick, mouseX, mouseY);
     }
 
     @Override
@@ -161,7 +171,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
             final int bx = this.leftPos + GardenMenu.GRID_LEFT;
             final int by = this.topPos + ENERGY_BAR_Y;
             final int bw = GardenMenu.GRID_WIDTH;
-            t.drawInsetFrame(graphics, bx, by, bw, 5, t.wellBg);
+            t.drawInsetFrame(graphics, bx, by, bw, 5, t.wellFill);
             final int filled = Math.round(bw * Math.clamp((float) pot.energy.getEnergyStored() / pot.energy.getMaxEnergyStored(), 0f, 1f));
             if (filled > 0) {
                 graphics.fill(bx, by, bx + filled, by + 5, t.accentGold);
@@ -202,7 +212,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
         final GuiKitTheme t = this.theme;
         final int x = this.leftPos + GardenMenu.STATUS_WELL_LEFT;
         final int y = this.topPos + GardenMenu.STATUS_WELL_TOP;
-        t.drawInsetFrame(graphics, x, y, GardenMenu.STATUS_WELL_W, GardenMenu.STATUS_WELL_H, t.wellBg);
+        t.drawInsetFrame(graphics, x, y, GardenMenu.STATUS_WELL_W, GardenMenu.STATUS_WELL_H, t.wellFill);
 
         final int used = this.usedOutputSlots();
         final boolean full = used >= GardenBlockEntity.OUTPUT_SLOTS;
@@ -237,7 +247,7 @@ public class GardenScreen extends AbstractContainerScreen<GardenMenu> implements
     private void progressBar(GuiGraphics graphics, int x, int y, int width, int percent) {
         final int left = this.leftPos + x;
         final int top = this.topPos + y;
-        this.theme.drawInsetFrame(graphics, left, top, width, BAR_HEIGHT, this.theme.wellBg);
+        this.theme.drawInsetFrame(graphics, left, top, width, BAR_HEIGHT, this.theme.wellFill);
         if (percent == CellProgressData.DISABLED) {
             graphics.fill(left, top, left + width, top + BAR_HEIGHT, (0x70 << 24) | (this.theme.rowMuted & 0xFFFFFF));
             return;
